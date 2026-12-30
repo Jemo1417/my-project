@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <defs>
+    <linearGradient id="bgGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#0f172a"/>
+      <stop offset="50%" stop-color="#0b1222"/>
+      <stop offset="100%" stop-color="#050811"/>
+    </linearGradient>
+    <linearGradient id="accentGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#38bdf8"/>
+      <stop offset="55%" stop-color="#0ea5e9"/>
+      <stop offset="100%" stop-color="#10b981"/>
+    </linearGradient>
+    <radialGradient id="glowGrad" cx="50%" cy="46%" r="48%">
+      <stop offset="0%" stop-color="#0ea5e9" stop-opacity="0.28"/>
+      <stop offset="60%" stop-color="#10b981" stop-opacity="0.08"/>
+      <stop offset="100%" stop-color="#0ea5e9" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <rect width="512" height="512" rx="112" fill="url(#bgGrad)"/>
+  <circle cx="256" cy="248" r="210" fill="url(#glowGrad)"/>
+  <!-- Outer subtle orbit ring -->
+  <circle cx="256" cy="256" r="172" fill="none" stroke="url(#accentGrad)" stroke-width="6" stroke-opacity="0.28" stroke-dasharray="18 14"/>
+  <!-- Inner solid orbit ring -->
+  <circle cx="256" cy="256" r="134" fill="none" stroke="url(#accentGrad)" stroke-width="10" stroke-opacity="0.55"/>
+  <!-- Orbit satellite nodes -->
+  <circle cx="390" cy="144" r="16" fill="#38bdf8"/>
+  <circle cx="390" cy="144" r="26" fill="#38bdf8" fill-opacity="0.22"/>
+  <circle cx="114" cy="348" r="12" fill="#10b981"/>
+  <!-- Center Shield -->
+  <path d="M256 122 L352 162 V252 C352 322 308 370 256 396 C204 370 160 322 160 252 V162 Z" fill="#0d1729" stroke="url(#accentGrad)" stroke-width="14" stroke-linejoin="round"/>
+  <!-- Wi-Fi signal arcs inside shield -->
+  <path d="M202 232 A76 76 0 0 1 310 232" fill="none" stroke="#38bdf8" stroke-width="14" stroke-linecap="round"/>
+  <path d="M222 262 A48 48 0 0 1 290 262" fill="none" stroke="#10b981" stroke-width="14" stroke-linecap="round"/>
+  <circle cx="256" cy="296" r="15" fill="#f8fafc"/>
+</svg>
