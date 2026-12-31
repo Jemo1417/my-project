@@ -3,7 +3,10 @@ import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
 import { VitePWA } from 'vite-plugin-pwa';
 
+const base = '/my-project/dist/';
+
 export default defineConfig({
+  base,
   plugins: [
     react(),
     tailwindcss(),
@@ -18,7 +21,7 @@ export default defineConfig({
         'icon.svg',
       ],
       manifest: {
-        id: '/',
+        id: base,
         name: 'مدار — Madar لإدارة الشبكة المنزلية',
         short_name: 'مدار',
         description:
@@ -29,8 +32,8 @@ export default defineConfig({
         orientation: 'portrait-primary',
         dir: 'rtl',
         lang: 'ar',
-        start_url: '/',
-        scope: '/',
+        start_url: base,
+        scope: base,
         icons: [
           {
             src: 'pwa-192x192.png',

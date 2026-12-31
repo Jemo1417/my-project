@@ -96,7 +96,7 @@ export const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) =>
           {/* Brand Logo */}
           <div className="mb-6 flex items-center gap-3 px-2 pt-1">
             <div className="relative flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-slate-900 to-slate-800 shadow-lg ring-1 ring-sky-500/30 dark:from-sky-500/20 dark:to-emerald-500/20">
-              <img src="/icon.svg" alt="مدار" className="h-9 w-9 rounded-xl" />
+              <img src={`${import.meta.env.BASE_URL}icon.svg`} alt="مدار" className="h-9 w-9 rounded-xl" />
             </div>
             <div>
               <div className="flex items-center gap-1.5">
@@ -221,7 +221,7 @@ export const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) =>
               {/* Mobile Brand + Search */}
               <div className="flex min-w-0 items-center gap-2.5">
                 <div className="flex items-center gap-2 lg:hidden">
-                  <img src="/icon.svg" alt="مدار" className="h-8 w-8 rounded-xl" />
+                  <img src={`${import.meta.env.BASE_URL}icon.svg`} alt="مدار" className="h-8 w-8 rounded-xl" />
                   <span className="text-base font-bold text-slate-900 dark:text-white">مدار</span>
                 </div>
 

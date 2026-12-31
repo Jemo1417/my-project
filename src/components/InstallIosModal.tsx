@@ -17,7 +17,9 @@ export const InstallIosModal: React.FC = () => {
   if (!installOpen) return null;
 
   const currentUrl =
-    typeof window !== 'undefined' ? window.location.origin : 'https://madar.app';
+    typeof window !== 'undefined'
+      ? new URL(import.meta.env.BASE_URL, window.location.origin).href
+      : 'https://jemo1417.github.io/my-project/dist/';
 
   return createPortal(
     <div
