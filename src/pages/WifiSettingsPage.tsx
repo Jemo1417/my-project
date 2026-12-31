@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   AlertCircle,
   Check,
@@ -40,6 +40,7 @@ export const WifiSettingsPage: React.FC = () => {
     restartNetwork,
     updateWifiConfig,
     requestProtectedAction,
+    setActiveTab,
     notify,
   } = useMadar();
 
@@ -57,6 +58,24 @@ export const WifiSettingsPage: React.FC = () => {
   const [guestPassword, setGuestPassword] = useState(state.wifi.guestPassword);
   const [guestSpeedLimitMbps, setGuestSpeedLimitMbps] = useState(state.wifi.guestSpeedLimitMbps);
   const [guestHidden, setGuestHidden] = useState(state.wifi.guestHidden);
+
+  // Keep form fields synchronized whenever state.wifi is updated externally (e.g., Cyber Fortress / Complete Lockdown)
+  useEffect(() => {
+    setSsid(state.wifi.ssid);
+    setPassword(state.wifi.password);
+    setGatewayIp(state.wifi.gatewayIp);
+    setHiddenSsid(state.wifi.hiddenSsid);
+    setEncryption(state.wifi.encryption);
+    setBand24Enabled(state.wifi.band24Enabled);
+    setBand24Channel(state.wifi.band24Channel);
+    setBand5Enabled(state.wifi.band5Enabled);
+    setBand5Channel(state.wifi.band5Channel);
+    setGuestEnabled(state.wifi.guestEnabled);
+    setGuestSsid(state.wifi.guestSsid);
+    setGuestPassword(state.wifi.guestPassword);
+    setGuestSpeedLimitMbps(state.wifi.guestSpeedLimitMbps);
+    setGuestHidden(state.wifi.guestHidden);
+  }, [state.wifi]);
 
   const [showPass, setShowPass] = useState(false);
   const [showGuestPass, setShowGuestPass] = useState(false);
@@ -162,10 +181,22 @@ export const WifiSettingsPage: React.FC = () => {
             تحكم كامل في SSID، التشفير، نطاق Gateway IP، شبكة الضيوف، وتوليد رمز QR للشبكة المخفية.
           </p>
         </div>
-        <span className="inline-flex items-center gap-1.5 rounded-full border border-amber-500/30 bg-amber-500/10 px-3 py-1.5 text-[11px] font-semibold text-amber-700 dark:text-amber-300">
-          <Lock className="h-3.5 w-3.5" />
-          التعديل محمي برمز PIN
-        </span>
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setActiveTab('lockdown')}
+            className="inline-flex items-center gap-1.5 rounded-full border border-emerald-500/35 bg-emerald-500/10 px-3 py-1.5 text-[11px] font-bold text-emerald-700 transition hover:bg-emerald-500/20 dark:text-emerald-300"
+          >
+            <ShieldCheck className="h-3.5 w-3.5" />
+            {state.security.wifiControlLocked
+              ? 'الإغلاق الكامل للتحكم مفعّل ✓'
+              : 'إغلاق الثغرات والتحكم الكامل'}
+          </button>
+          <span className="inline-flex items-center gap-1.5 rounded-full border border-amber-500/30 bg-amber-500/10 px-3 py-1.5 text-[11px] font-semibold text-amber-700 dark:text-amber-300">
+            <Lock className="h-3.5 w-3.5" />
+            التعديل محمي برمز PIN
+          </span>
+        </div>
       </div>
 
       {/* OPPO 5G CPE T2 Real Control Hub */}

@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   Check,
   ChevronDown,
@@ -33,12 +33,15 @@ export const OppoRouterControlPanel: React.FC<OppoRouterControlPanelProps> = ({
   const {
     state,
     updateRouterProfile,
-    applyOppoCpeT2Preset,
     notify,
   } = useMadar();
 
   const [urlInput, setUrlInput] = useState(state.routerProfile.adminIp);
   const [editOpen, setEditOpen] = useState(false);
+
+  useEffect(() => {
+    setUrlInput(state.routerProfile.adminIp);
+  }, [state.routerProfile.adminIp]);
   const [mapOpen, setMapOpen] = useState(true);
   const [activeControlId, setActiveControlId] = useState<string>(
     OPPO_T2_CONTROL_MAP[0].id
@@ -63,9 +66,9 @@ export const OppoRouterControlPanel: React.FC<OppoRouterControlPanelProps> = ({
     [urlInput]
   );
 
-  const needsGatewaySync =
-    state.wifi.gatewayIp !== OPPO_CPE_T2_PROFILE.adminIp ||
-    state.routerProfile.adminIp !== OPPO_CPE_T2_PROFILE.adminIp;
+  const gatewayMismatch = state.wifi.gatewayIp !== state.routerProfile.adminIp;
+  const isCustomHardenedGateway =
+    normalizedIp.host !== OPPO_CPE_T2_PROFILE.adminIp;
 
   const handleSaveCustomAddress = (e: React.FormEvent) => {
     e.preventDefault();
@@ -265,14 +268,31 @@ export const OppoRouterControlPanel: React.FC<OppoRouterControlPanelProps> = ({
           <span>{copiedSummary ? 'تم النسخ!' : 'نسخ إعدادات مدار للصقها'}</span>
         </button>
 
-        {needsGatewaySync && (
+        {isCustomHardenedGateway && (
+          <a
+            href={`http://${OPPO_CPE_T2_PROFILE.adminIp}`}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-xs font-bold text-slate-700 transition hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900/70 dark:text-slate-200"
+            title="العنوان الافتراضي قبل تغيير LAN IP داخل الراوتر"
+          >
+            <ExternalLink className="h-3.5 w-3.5 text-slate-400" />
+            <span className="font-mono-num" dir="ltr">
+              192.168.0.1
+            </span>
+          </a>
+        )}
+
+        {gatewayMismatch && (
           <button
             type="button"
-            onClick={applyOppoCpeT2Preset}
+            onClick={() => updateRouterProfile({ adminIp: state.wifi.gatewayIp })}
             className="inline-flex items-center gap-1.5 rounded-xl bg-amber-500/15 px-3.5 py-2.5 text-xs font-bold text-amber-800 transition hover:bg-amber-500/25 dark:text-amber-300"
           >
             <Sparkles className="h-3.5 w-3.5" />
-            <span>ضبط بوابة مدار على 192.168.0.1</span>
+            <span>
+              مزامنة رابط الإدارة مع البوابة ({state.wifi.gatewayIp})
+            </span>
           </button>
         )}
       </div>

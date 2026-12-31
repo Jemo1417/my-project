@@ -83,6 +83,8 @@ export function generateAuditText(state: MadarState): string {
     '',
     '1) الملخص التنفيذي والأمني:',
     `- مؤشر الجاهزية الأمنية: ${readiness.score}/${readiness.maxScore} (${readiness.percentage}%)`,
+    `- وضع الإغلاق الكامل للتحكم في الواي فاي: ${state.security.wifiControlLocked ? 'مفعّل ومقفل' : 'غير مفعّل'}`,
+    `- سياسة الأجهزة الجديدة: ${state.security.newDevicePolicy === 'block' ? 'حظر صارم تلقائي' : state.security.newDevicePolicy === 'ask' ? 'طلب موافقة فورية' : 'سماح مع إشعار'}`,
     `- اسم الشبكة (SSID): ${state.wifi.ssid} (${state.wifi.hiddenSsid ? 'مخفية' : 'ظاهرة'})`,
     `- التشفير: ${state.wifi.encryption}`,
     `- بوابة الراوتر (Gateway IP): ${state.wifi.gatewayIp}`,

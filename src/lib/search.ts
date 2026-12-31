@@ -1,3 +1,4 @@
+import { OPPO_LOCKDOWN_PROTOCOL } from './lockdown.ts';
 import type {
   MadarState,
   NavTab,
@@ -53,6 +54,24 @@ export function smartSearch(
         subtitle: c.description,
         tab: 'security',
         badge: c.enabled ? 'مفعّل' : 'غير مفعّل',
+      });
+    }
+  }
+
+  for (const step of OPPO_LOCKDOWN_PROTOCOL) {
+    if (
+      step.title.toLowerCase().includes(q) ||
+      step.whyItMatters.toLowerCase().includes(q) ||
+      step.neutralizes.toLowerCase().includes(q)
+    ) {
+      const done = (state.completedHardeningSteps ?? []).includes(step.id);
+      results.push({
+        id: `lock-${step.id}`,
+        type: 'control',
+        title: step.title,
+        subtitle: step.neutralizes,
+        tab: 'lockdown',
+        badge: done ? 'منجزة ✓' : 'إغلاق ثغرة',
       });
     }
   }

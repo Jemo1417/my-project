@@ -116,7 +116,7 @@ export const DevicesPage: React.FC = () => {
   const handleAddSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!newName.trim() || !newMac.trim()) return;
-    addDevice({
+    const payload = {
       name: newName,
       manufacturer: newMfr,
       category: newCategory,
@@ -125,10 +125,18 @@ export const DevicesPage: React.FC = () => {
       networkType: newNet,
       trusted: newTrusted,
       qosPriority: newQos,
-    });
-    setNewName('');
-    setNewMfr('');
-    setShowAddModal(false);
+    };
+    const commitAdd = () => {
+      addDevice(payload);
+      setNewName('');
+      setNewMfr('');
+      setShowAddModal(false);
+    };
+    if (state.security.wifiControlLocked) {
+      requestProtectedAction(`إضافة جهاز جديد (${payload.name})`, commitAdd);
+    } else {
+      commitAdd();
+    }
   };
 
   return (
@@ -384,13 +392,20 @@ export const DevicesPage: React.FC = () => {
                   <button
                     type="button"
                     onClick={() => {
-                      updateDevice(device.id, { qosPriority: !device.qosPriority });
-                      notify(
-                        !device.qosPriority
-                          ? `تم تفعيل أولوية QoS لـ ${device.name}`
-                          : `تم إلغاء أولوية QoS لـ ${device.name}`,
-                        'info'
-                      );
+                      const run = () => {
+                        updateDevice(device.id, { qosPriority: !device.qosPriority });
+                        notify(
+                          !device.qosPriority
+                            ? `تم تفعيل أولوية QoS لـ ${device.name}`
+                            : `تم إلغاء أولوية QoS لـ ${device.name}`,
+                          'info'
+                        );
+                      };
+                      if (state.security.wifiControlLocked) {
+                        requestProtectedAction(`تعديل أولوية QoS للجهاز ${device.name}`, run);
+                      } else {
+                        run();
+                      }
                     }}
                     className={`rounded-xl px-2.5 py-1.5 text-xs font-semibold transition ${
                       device.qosPriority
@@ -404,13 +419,20 @@ export const DevicesPage: React.FC = () => {
                   <button
                     type="button"
                     onClick={() => {
-                      updateDevice(device.id, { trusted: !device.trusted });
-                      notify(
-                        !device.trusted
-                          ? `تم وسم ${device.name} كجهاز موثوق ومستثنى من النوم`
-                          : `تمت إزالة وسم الموثوقية عن ${device.name}`,
-                        'info'
-                      );
+                      const run = () => {
+                        updateDevice(device.id, { trusted: !device.trusted });
+                        notify(
+                          !device.trusted
+                            ? `تم وسم ${device.name} كجهاز موثوق ومستثنى من النوم`
+                            : `تمت إزالة وسم الموثوقية عن ${device.name}`,
+                          'info'
+                        );
+                      };
+                      if (state.security.wifiControlLocked) {
+                        requestProtectedAction(`تعديل موثوقية الجهاز ${device.name}`, run);
+                      } else {
+                        run();
+                      }
                     }}
                     className={`rounded-xl px-2.5 py-1.5 text-xs font-semibold transition ${
                       device.trusted
@@ -446,9 +468,18 @@ export const DevicesPage: React.FC = () => {
           device={state.devices.find((d) => d.id === editingDevice.id) ?? editingDevice}
           onClose={() => setEditingDevice(null)}
           onSave={(patch) => {
-            updateDevice(editingDevice.id, patch);
-            notify('تم تحديث إعدادات الجهاز بنجاح', 'success');
-            setEditingDevice(null);
+            const targetId = editingDevice.id;
+            const targetName = editingDevice.name;
+            const commitSave = () => {
+              updateDevice(targetId, patch);
+              notify('تم تحديث إعدادات الجهاز بنجاح', 'success');
+              setEditingDevice(null);
+            };
+            if (state.security.wifiControlLocked) {
+              requestProtectedAction(`حفظ تعديلات الجهاز ${targetName}`, commitSave);
+            } else {
+              commitSave();
+            }
           }}
         />
       )}

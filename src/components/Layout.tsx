@@ -7,6 +7,7 @@ import {
   FileBarChart2,
   Gauge,
   LayoutDashboard,
+  Lock,
   Moon,
   MoonStar,
   Radio,
@@ -34,6 +35,7 @@ interface NavItem {
 
 const NAV_ITEMS: NavItem[] = [
   { id: 'overview', label: 'نظرة عامة', shortLabel: 'الرئيسية', icon: LayoutDashboard },
+  { id: 'lockdown', label: 'إدارة وإغلاق الثغرات', shortLabel: 'إغلاق الثغرات', icon: Lock },
   { id: 'wifi', label: 'إعدادات الواي فاي', shortLabel: 'الواي فاي', icon: Wifi },
   { id: 'sleep', label: 'جدولة ساعات النوم', shortLabel: 'النوم', icon: MoonStar },
   { id: 'devices', label: 'الأجهزة المتصلة', shortLabel: 'الأجهزة', icon: Smartphone },
@@ -45,10 +47,10 @@ const NAV_ITEMS: NavItem[] = [
 
 const MOBILE_BOTTOM_ITEMS: NavItem[] = [
   NAV_ITEMS[0],
-  NAV_ITEMS[3],
   NAV_ITEMS[1],
-  NAV_ITEMS[6],
+  NAV_ITEMS[2],
   NAV_ITEMS[4],
+  NAV_ITEMS[7],
 ];
 
 export const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) => {
@@ -61,6 +63,7 @@ export const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) =>
     isOnline,
     readiness,
     broadcastStatus,
+    isRestartingNetwork,
     toasts,
     dismissToast,
     setAuditOpen,
@@ -69,6 +72,7 @@ export const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) =>
     toggleSound,
     approvePendingAttempt,
     blockPendingAttempt,
+    requestProtectedAction,
   } = useMadar();
 
   const handleNav = (id: NavTab | 'audit') => {
@@ -80,7 +84,10 @@ export const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) =>
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
-  const connectedCount = state.devices.filter((d) => d.connected && !d.blocked).length;
+  const wifiDown = state.wifi.broadcastPaused || isRestartingNetwork;
+  const connectedCount = state.devices.filter(
+    (d) => d.connected && !d.blocked && (!wifiDown || d.band === 'LAN')
+  ).length;
   const routerAccess = normalizeRouterUrl(state.routerProfile.adminIp);
 
   return (
@@ -178,6 +185,19 @@ export const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) =>
                     <Icon className="h-[18px] w-[18px] shrink-0" />
                     <span>{item.label}</span>
                   </span>
+                  {item.id === 'lockdown' && (
+                    <span
+                      className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${
+                        active
+                          ? 'bg-white/20 text-white'
+                          : state.security.wifiControlLocked
+                          ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400'
+                          : 'bg-rose-500/15 text-rose-600 dark:text-rose-400'
+                      }`}
+                    >
+                      {state.security.wifiControlLocked ? 'مقفل' : 'مفتوح'}
+                    </span>
+                  )}
                   {item.id === 'devices' && (
                     <span
                       className={`font-mono-num rounded-full px-2 py-0.5 text-[10px] font-semibold ${
@@ -354,6 +374,16 @@ export const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) =>
             })}
           </div>
 
+          {/* Complete Lockdown Active Strip */}
+          {state.security.wifiControlLocked && (
+            <div className="no-print border-b border-emerald-500/30 bg-emerald-500/10 px-3 py-1.5 text-center text-[11px] font-bold text-emerald-800 dark:text-emerald-300">
+              <span className="inline-flex items-center gap-1.5">
+                <Lock className="h-3.5 w-3.5" />
+                وضع الإغلاق الكامل للتحكم في الواي فاي مفعّل — جميع التعديلات محمية بقفل PIN المشفر
+              </span>
+            </div>
+          )}
+
           {/* Pending New Device Alert Banner */}
           {state.pendingAttempt && (
             <div className="no-print mx-auto mt-3 w-full max-w-7xl px-3 sm:px-6">
@@ -376,14 +406,24 @@ export const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) =>
                 <div className="flex items-center gap-2">
                   <button
                     type="button"
-                    onClick={approvePendingAttempt}
+                    onClick={() =>
+                      requestProtectedAction(
+                        `السماح للجهاز الجديد ${state.pendingAttempt?.name ?? ''}`,
+                        approvePendingAttempt
+                      )
+                    }
                     className="rounded-xl bg-emerald-600 px-3.5 py-2 text-xs font-semibold text-white transition hover:bg-emerald-700"
                   >
                     موافقة والسماح
                   </button>
                   <button
                     type="button"
-                    onClick={blockPendingAttempt}
+                    onClick={() =>
+                      requestProtectedAction(
+                        `حظر الجهاز ${state.pendingAttempt?.name ?? ''}`,
+                        blockPendingAttempt
+                      )
+                    }
                     className="rounded-xl bg-rose-600 px-3.5 py-2 text-xs font-semibold text-white transition hover:bg-rose-700"
                   >
                     حظر فوري

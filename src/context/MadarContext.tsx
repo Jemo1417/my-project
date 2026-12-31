@@ -15,6 +15,10 @@ import {
   verifyLogChain,
   type SiemVerificationResult,
 } from '../lib/siemChain.ts';
+import {
+  buildCompleteLockdownState,
+  type CredentialRotationKit,
+} from '../lib/lockdown.ts';
 import { OPPO_CPE_T2_PROFILE } from '../lib/routerControl.ts';
 import {
   buildCyberFortressState,
@@ -113,6 +117,10 @@ interface MadarContextValue {
   setNewDevicePolicy: (policy: SecurityConfig['newDevicePolicy']) => void;
   toggleSound: () => void;
   activateCyberFortress: () => void;
+  activateCompleteLockdown: () => void;
+  setWifiControlLocked: (locked: boolean) => void;
+  toggleHardeningStep: (stepId: string) => void;
+  applyRotationKitToMadar: (kit: CredentialRotationKit) => void;
 
   // Devices
   updateDevice: (id: string, patch: Partial<NetworkDevice>) => void;
@@ -177,6 +185,9 @@ function loadInitialState(): MadarState {
       speedHistory: Array.isArray(parsed.speedHistory)
         ? parsed.speedHistory
         : INITIAL_STATE.speedHistory,
+      completedHardeningSteps: Array.isArray(parsed.completedHardeningSteps)
+        ? parsed.completedHardeningSteps
+        : INITIAL_STATE.completedHardeningSteps,
     };
   } catch {
     return INITIAL_STATE;
@@ -523,16 +534,16 @@ export const MadarProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     setTheme((prev) => (prev === 'dark' ? 'light' : 'dark'));
   }, []);
 
-  // PIN Guard logic
+  // PIN Guard logic — always enforced when PIN Guard OR Complete Wi-Fi Control Lockdown is active
   const requestProtectedAction = useCallback(
     (reason: string, action: () => void) => {
-      if (!state.pinGuard.enabled) {
+      if (!state.pinGuard.enabled && !state.security.wifiControlLocked) {
         action();
         return;
       }
       setPinRequest({ reason, onUnlock: action });
     },
-    [state.pinGuard.enabled]
+    [state.pinGuard.enabled, state.security.wifiControlLocked]
   );
 
   const cancelPinRequest = useCallback(() => {
@@ -875,6 +886,9 @@ export const MadarProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     const res = buildCyberFortressState(state.wifi, state.security, state.devices);
     setState((prev) => ({
       ...prev,
+      routerProfile: res.gatewayChanged
+        ? { ...prev.routerProfile, adminIp: res.newGateway }
+        : prev.routerProfile,
       wifi: res.wifi,
       security: res.security,
       devices: res.devices,
@@ -882,12 +896,124 @@ export const MadarProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       lastFortressActivatedAt: new Date().toISOString(),
     }));
     const details = res.gatewayChanged
-      ? `تم تفعيل جميع الضوابط الـ 10 وتغيير بوابة الراوتر من ${res.oldGateway} إلى ${res.newGateway} مع إعادة ترقيم IP الأجهزة تلقائياً.`
+      ? `تم تفعيل جميع الضوابط الـ 10 وتغيير بوابة الراوتر من ${res.oldGateway} إلى ${res.newGateway} ومزامنة رابط الإدارة وإعادة ترقيم IP الأجهزة تلقائياً.`
       : 'تم تفعيل جميع الضوابط الأمنية الـ 10 ورفع الجاهزية إلى 10/10.';
     addSecurityLog('info', 'firewall', 'تفعيل «الحصن السيبراني الأقصى» (10/10)', details);
     playSuccessChime(state.security.soundEnabled);
     notify('الحصن السيبراني الأقصى مفعّل (10/10)', 'success', details);
   }, [state.wifi, state.security, state.devices, addSecurityLog, notify]);
+
+  const activateCompleteLockdown = useCallback(() => {
+    const current = stateRef.current;
+    const res = buildCompleteLockdownState(
+      current.wifi,
+      current.security,
+      current.devices,
+      current.routerProfile
+    );
+    setState((prev) => ({
+      ...prev,
+      routerProfile: res.routerProfile,
+      wifi: res.wifi,
+      security: res.security,
+      devices: res.devices,
+      pinGuard: { ...prev.pinGuard, enabled: true },
+      lastFortressActivatedAt: new Date().toISOString(),
+    }));
+    const details =
+      'تم تفعيل الإغلاق الكامل: WPA3-Personal، إخفاء SSID، إغلاق شبكة الضيوف، حظر صارم للأجهزة الجديدة، قائمة MAC البيضاء، تعطيل WPS/WAN/UPnP، وقفل جميع أدوات التحكم في الواي فاي برمز PIN.';
+    addSecurityLog('critical', 'firewall', 'تفعيل «الإغلاق الكامل للتحكم في الواي فاي»', details);
+    playSuccessChime(current.security.soundEnabled);
+    notify('تم تفعيل الإغلاق الكامل للتحكم والواي فاي', 'success', details);
+  }, [addSecurityLog, notify]);
+
+  const setWifiControlLocked = useCallback(
+    (locked: boolean) => {
+      setState((prev) => ({
+        ...prev,
+        security: { ...prev.security, wifiControlLocked: locked },
+        pinGuard: locked ? { ...prev.pinGuard, enabled: true } : prev.pinGuard,
+      }));
+      addSecurityLog(
+        locked ? 'info' : 'warning',
+        'auth',
+        locked ? 'قفل كامل للتحكم في الواي فاي' : 'فتح وضع الإغلاق الكامل للتحكم',
+        locked
+          ? 'تم إقفال جميع التعديلات على الواي فاي والأجهزة والجدولة خلف التحقق المشفر.'
+          : 'تنبيه: تم فك قفل الإغلاق الكامل — يُوصى بإعادة تفعيله بعد إنهاء التعديلات.'
+      );
+      playSecuritySound(locked ? 'info' : 'warning', stateRef.current.security.soundEnabled);
+      notify(
+        locked ? 'تم قفل التحكم في الواي فاي بالكامل' : 'تم فتح قفل التحكم مؤقتاً',
+        locked ? 'success' : 'warning'
+      );
+    },
+    [addSecurityLog, notify]
+  );
+
+  const toggleHardeningStep = useCallback(
+    (stepId: string) => {
+      setState((prev) => {
+        const exists = prev.completedHardeningSteps.includes(stepId);
+        const nextSteps = exists
+          ? prev.completedHardeningSteps.filter((id) => id !== stepId)
+          : [...prev.completedHardeningSteps, stepId];
+        return {
+          ...prev,
+          completedHardeningSteps: nextSteps,
+          security:
+            stepId === 'admin-pass' && !exists
+              ? { ...prev.security, adminPasswordChanged: true }
+              : prev.security,
+        };
+      });
+    },
+    []
+  );
+
+  const applyRotationKitToMadar = useCallback(
+    (kit: CredentialRotationKit) => {
+      setState((prev) => {
+        const gatewayChanged = prev.wifi.gatewayIp !== kit.gatewayIp;
+        return {
+          ...prev,
+          routerProfile: {
+            ...prev.routerProfile,
+            adminIp: kit.gatewayIp,
+          },
+          wifi: {
+            ...prev.wifi,
+            ssid: kit.ssid,
+            password: kit.wifiPassword,
+            gatewayIp: kit.gatewayIp,
+            hiddenSsid: true,
+            encryption: 'WPA3-Personal',
+            guestEnabled: false,
+          },
+          devices: gatewayChanged
+            ? renumberDeviceIps(prev.devices, kit.gatewayIp)
+            : prev.devices,
+          security: {
+            ...prev.security,
+            adminPasswordChanged: true,
+          },
+        };
+      });
+      addSecurityLog(
+        'info',
+        'wifi',
+        'تطبيق حزمة تدوير بيانات الراوتر الجديدة في مدار',
+        `تم تحديث SSID المخفي (${kit.ssid}) وكلمة مرور WPA3-Personal (22 حرفاً) والبوابة (${kit.gatewayIp}) — طبّق نفس القيم داخل لوحة OPPO 5G CPE T2.`
+      );
+      playSuccessChime(stateRef.current.security.soundEnabled);
+      notify(
+        'تم تطبيق حزمة التدوير في مدار',
+        'success',
+        'الآن انسخ القيم والصقها داخل لوحة OPPO (192.168.0.1) لإبطال بيانات الملصق فعلياً.'
+      );
+    },
+    [addSecurityLog, notify]
+  );
 
   // Device management
   const updateDevice = useCallback((id: string, patch: Partial<NetworkDevice>) => {
@@ -1300,6 +1426,10 @@ export const MadarProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     setNewDevicePolicy,
     toggleSound,
     activateCyberFortress,
+    activateCompleteLockdown,
+    setWifiControlLocked,
+    toggleHardeningStep,
+    applyRotationKitToMadar,
     updateDevice,
     toggleBlockDevice,
     deleteDevice,

@@ -1,5 +1,6 @@
 export type NavTab =
   | 'overview'
+  | 'lockdown'
   | 'wifi'
   | 'sleep'
   | 'devices'
@@ -91,6 +92,7 @@ export interface SecurityConfig {
   newDevicePolicy: NewDevicePolicy;
   soundEnabled: boolean;
   adminPasswordChanged: boolean;
+  wifiControlLocked: boolean;
 }
 
 export interface PinGuardState {
@@ -185,4 +187,5 @@ export interface MadarState {
   pendingAttempt: PendingDeviceAttempt | null;
   uptimeSeconds: number;
   lastFortressActivatedAt: string | null;
+  completedHardeningSteps: string[];
 }

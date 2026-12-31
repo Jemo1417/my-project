@@ -48,6 +48,13 @@ import {
   buildOppoSettingsSummary,
   normalizeRouterUrl,
 } from '../src/lib/routerControl.ts';
+import {
+  OPPO_LOCKDOWN_PROTOCOL,
+  auditStickerExposure,
+  buildCompleteLockdownState,
+  buildLockdownPacketText,
+  generateRotationKit,
+} from '../src/lib/lockdown.ts';
 import type {
   MadarState,
   NetworkDevice,
@@ -86,6 +93,7 @@ const baseSecurity: SecurityConfig = {
   newDevicePolicy: 'allow',
   soundEnabled: true,
   adminPasswordChanged: false,
+  wifiControlLocked: false,
 };
 
 const sampleDevices: NetworkDevice[] = [
@@ -348,6 +356,7 @@ test('report generator produces UTF-8 BOM CSV and Arabic executive TXT report', 
     pendingAttempt: null,
     uptimeSeconds: 86400,
     lastFortressActivatedAt: null,
+    completedHardeningSteps: [],
   };
 
   const csv = generateAuditCsv(state);
@@ -395,6 +404,7 @@ test('smartSearch finds devices by IP, MAC, and name plus security controls', ()
     pendingAttempt: null,
     uptimeSeconds: 100,
     lastFortressActivatedAt: null,
+    completedHardeningSteps: [],
   };
 
   const controls = calculateSecurityReadiness(baseWifi, baseSecurity, true).controls;
@@ -567,4 +577,55 @@ test('password entropy analyzer and HIBP k-Anonymity range parser work accuratel
     parseHibpRangeResponse(sampleHibp, 'FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF'),
     0
   );
+});
+
+test('complete lockdown protocol audits sticker leaks, closes all holes, and generates rotation kit', () => {
+  assert.equal(OPPO_LOCKDOWN_PROTOCOL.length, 10);
+
+  // Vulnerable factory state (default gateway, default SSID pattern, weak password, default PIN)
+  const vulnerableAudit = auditStickerExposure(
+    { ...baseWifi, ssid: 'ZAIN5G_DEMO', gatewayIp: '192.168.0.1', password: 'short123' },
+    baseSecurity,
+    { enabled: true, isDefaultPin: true, failedAttempts: 0, lockedUntilMs: null }
+  );
+  assert.equal(vulnerableAudit.riskLevel, 'critical');
+  assert.ok(vulnerableAudit.openHoleCount >= 8);
+
+  // Activate complete lockdown + apply generated rotation kit + personal non-default PIN
+  const locked = buildCompleteLockdownState(
+    { ...baseWifi, gatewayIp: '192.168.0.1' },
+    baseSecurity,
+    sampleDevices,
+    OPPO_CPE_T2_PROFILE
+  );
+  assert.equal(locked.wifi.encryption, 'WPA3-Personal');
+  assert.equal(locked.wifi.hiddenSsid, true);
+  assert.equal(locked.wifi.guestEnabled, false);
+  assert.equal(locked.security.newDevicePolicy, 'block');
+  assert.equal(locked.security.wifiControlLocked, true);
+  assert.equal(locked.security.macWhitelistEnabled, true);
+  assert.equal(locked.security.wpsDisabled, true);
+  assert.equal(locked.security.remoteAdminDisabled, true);
+  assert.equal(locked.security.upnpDisabled, true);
+  assert.equal(locked.routerProfile.adminIp, '192.168.88.1');
+  assert.equal(locked.wifi.gatewayIp, '192.168.88.1');
+
+  const kit = generateRotationKit();
+  assert.ok(kit.adminPassword.length >= 20);
+  assert.ok(kit.wifiPassword.length >= 20);
+  assert.ok(kit.ssid.startsWith('NET-SEC-'));
+
+  const hardenedAudit = auditStickerExposure(
+    { ...locked.wifi, ssid: kit.ssid, password: kit.wifiPassword },
+    locked.security,
+    { enabled: true, isDefaultPin: false, failedAttempts: 0, lockedUntilMs: null }
+  );
+  assert.equal(hardenedAudit.riskLevel, 'locked');
+  assert.equal(hardenedAudit.openHoleCount, 0);
+  assert.equal(hardenedAudit.scorePercent, 100);
+
+  const packet = buildLockdownPacketText(kit, locked.routerProfile);
+  assert.ok(packet.includes('OPPO 5G CPE T2'));
+  assert.ok(packet.includes(kit.ssid));
+  assert.ok(packet.includes('192.168.88.1'));
 });

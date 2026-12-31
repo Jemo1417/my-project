@@ -7,6 +7,7 @@ import { SmartSearchModal } from './components/SmartSearchModal.tsx';
 import { MadarProvider, useMadar } from './context/MadarContext.tsx';
 import { DataUsagePage } from './pages/DataUsagePage.tsx';
 import { DevicesPage } from './pages/DevicesPage.tsx';
+import { LockdownPage } from './pages/LockdownPage.tsx';
 import { OverviewPage } from './pages/OverviewPage.tsx';
 import { SecurityFortressPage } from './pages/SecurityFortressPage.tsx';
 import { SleepSchedulePage } from './pages/SleepSchedulePage.tsx';
@@ -20,6 +21,8 @@ const MadarContent: React.FC = () => {
     switch (activeTab) {
       case 'overview':
         return <OverviewPage />;
+      case 'lockdown':
+        return <LockdownPage />;
       case 'wifi':
         return <WifiSettingsPage />;
       case 'sleep':

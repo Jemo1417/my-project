@@ -6,6 +6,7 @@ import {
   Clock,
   EyeOff,
   FileBarChart2,
+  Lock,
   MoonStar,
   Power,
   RefreshCw,
@@ -160,6 +161,13 @@ export const OverviewPage: React.FC = () => {
                   حصن سيبراني 10/10
                 </span>
               )}
+
+              {state.security.wifiControlLocked && (
+                <span className="inline-flex items-center gap-1 rounded-full bg-rose-500/15 px-2.5 py-1 text-xs font-bold text-rose-700 dark:text-rose-300">
+                  <Lock className="h-3.5 w-3.5" />
+                  إغلاق كامل للتحكم
+                </span>
+              )}
             </div>
 
             <h1 className="text-xl font-bold tracking-tight text-slate-900 sm:text-2xl dark:text-white">
@@ -198,6 +206,15 @@ export const OverviewPage: React.FC = () => {
             >
               <RefreshCw className={`h-4 w-4 ${isRestartingNetwork ? 'animate-spin' : ''}`} />
               {isRestartingNetwork ? 'جاري إعادة التشغيل...' : 'إعادة تشغيل الشبكة'}
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setActiveTab('lockdown')}
+              className="inline-flex whitespace-nowrap items-center gap-2 rounded-2xl bg-gradient-to-l from-rose-600 to-amber-600 px-4 py-2.5 text-xs font-bold text-white shadow-lg shadow-rose-500/20 transition hover:brightness-110"
+            >
+              <Lock className="h-4 w-4" />
+              إدارة وإغلاق جميع الثغرات
             </button>
 
             <button
@@ -245,7 +262,11 @@ export const OverviewPage: React.FC = () => {
             {sleepStatus.overrideActive ? (
               <button
                 type="button"
-                onClick={clearSleepOverride}
+                onClick={() =>
+                  state.security.wifiControlLocked
+                    ? requestProtectedAction('إنهاء التجاوز اليدوي لساعات النوم', clearSleepOverride)
+                    : clearSleepOverride()
+                }
                 className="rounded-lg bg-amber-600 px-3 py-1 font-semibold text-white hover:bg-amber-700"
               >
                 إنهاء التجاوز
@@ -253,7 +274,11 @@ export const OverviewPage: React.FC = () => {
             ) : (
               <button
                 type="button"
-                onClick={() => triggerSleepOverride(60)}
+                onClick={() =>
+                  state.security.wifiControlLocked
+                    ? requestProtectedAction('تجاوز مؤقت لساعات النوم (60 دقيقة)', () => triggerSleepOverride(60))
+                    : triggerSleepOverride(60)
+                }
                 className="rounded-lg bg-amber-600 px-3 py-1 font-semibold text-white hover:bg-amber-700"
               >
                 تجاوز مؤقت (60 د)

@@ -34,6 +34,7 @@ export const INITIAL_STATE: MadarState = {
     newDevicePolicy: 'ask',
     soundEnabled: true,
     adminPasswordChanged: false,
+    wifiControlLocked: false,
   },
   pinGuard: {
     pin: '1234',
@@ -403,6 +404,7 @@ export const INITIAL_STATE: MadarState = {
   pendingAttempt: null,
   uptimeSeconds: 14 * 86400 + 7 * 3600 + 23 * 60 + 41,
   lastFortressActivatedAt: null,
+  completedHardeningSteps: [],
 };
 
 export const SIMULATED_INTRUDER_POOL: Omit<PendingDeviceAttempt, 'id' | 'attemptedAt'>[] = [
