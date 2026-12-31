@@ -43,6 +43,7 @@ function CategoryIcon({ category, className }: { category: DeviceCategory; class
 export const DevicesPage: React.FC = () => {
   const {
     state,
+    isRestartingNetwork,
     updateDevice,
     toggleBlockDevice,
     deleteDevice,
@@ -50,6 +51,8 @@ export const DevicesPage: React.FC = () => {
     requestProtectedAction,
     notify,
   } = useMadar();
+
+  const wifiDown = state.wifi.broadcastPaused || isRestartingNetwork;
 
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState<FilterType>('all');
@@ -180,6 +183,7 @@ export const DevicesPage: React.FC = () => {
           {filtered.map((device) => {
             const cat = CATEGORY_META[device.category];
             const signalPct = Math.min(100, Math.max(15, Math.round((device.signalDbm + 95) * 1.7)));
+            const pausedWifiDevice = !device.blocked && wifiDown && device.band !== 'LAN';
             return (
               <div
                 key={device.id}
@@ -223,12 +227,24 @@ export const DevicesPage: React.FC = () => {
                     className={`shrink-0 rounded-full px-2.5 py-0.5 text-[10px] font-bold ${
                       device.blocked
                         ? 'bg-rose-500/15 text-rose-600 dark:text-rose-400'
+                        : pausedWifiDevice
+                        ? isRestartingNetwork
+                          ? 'bg-sky-500/15 text-sky-600 dark:text-sky-400'
+                          : 'bg-amber-500/15 text-amber-600 dark:text-amber-400'
                         : device.connected
                         ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400'
                         : 'bg-slate-200 text-slate-600 dark:bg-slate-800 dark:text-slate-400'
                     }`}
                   >
-                    {device.blocked ? 'محظور' : device.connected ? 'متصل' : 'غير متصل'}
+                    {device.blocked
+                      ? 'محظور'
+                      : pausedWifiDevice
+                      ? isRestartingNetwork
+                        ? 'إعادة تشغيل...'
+                        : 'البث متوقف'
+                      : device.connected
+                      ? 'متصل'
+                      : 'غير متصل'}
                   </span>
                 </div>
 
@@ -257,7 +273,7 @@ export const DevicesPage: React.FC = () => {
                   <div>
                     <div className="text-slate-400">السرعة اللحظية</div>
                     <div className="font-mono-num font-semibold text-sky-600 dark:text-sky-400">
-                      ↓{device.downloadMbps.toFixed(1)} ↑{device.uploadMbps.toFixed(1)}
+                      ↓{(pausedWifiDevice ? 0 : device.downloadMbps).toFixed(1)} ↑{(pausedWifiDevice ? 0 : device.uploadMbps).toFixed(1)}
                     </div>
                   </div>
                 </div>

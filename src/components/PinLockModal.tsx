@@ -6,6 +6,7 @@ import {
   MAX_PIN_ATTEMPTS,
   getRemainingLockoutSeconds,
   isLockedOut,
+  normalizeDigits,
 } from '../lib/pinGuard.ts';
 
 export const PinLockModal: React.FC = () => {
@@ -112,12 +113,11 @@ export const PinLockModal: React.FC = () => {
                 <input
                   type="password"
                   inputMode="numeric"
-                  pattern="[0-9]*"
                   maxLength={6}
                   autoFocus
                   value={pinInput}
                   onChange={(e) => {
-                    const v = e.target.value.replace(/\D/g, '');
+                    const v = normalizeDigits(e.target.value).replace(/\D/g, '');
                     setPinInput(v);
                     if (errorMsg) setErrorMsg(null);
                   }}

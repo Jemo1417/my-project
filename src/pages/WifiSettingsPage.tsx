@@ -2,12 +2,16 @@ import React, { useMemo, useState } from 'react';
 import {
   AlertCircle,
   Check,
+  ChevronDown,
   Copy,
+  ExternalLink,
   Eye,
   EyeOff,
   Info,
   KeyRound,
   Lock,
+  MoonStar,
+  Power,
   QrCode,
   RefreshCw,
   Router,
@@ -16,6 +20,7 @@ import {
   Smartphone,
   Users,
   Wifi,
+  WifiOff,
 } from 'lucide-react';
 import { QrCodeBox } from '../components/QrCodeBox.tsx';
 import { ToggleSwitch } from '../components/ToggleSwitch.tsx';
@@ -29,7 +34,16 @@ import {
 import type { EncryptionType } from '../types/network.ts';
 
 export const WifiSettingsPage: React.FC = () => {
-  const { state, updateWifiConfig, requestProtectedAction, notify } = useMadar();
+  const {
+    state,
+    broadcastStatus,
+    isRestartingNetwork,
+    toggleWifiBroadcast,
+    restartNetwork,
+    updateWifiConfig,
+    requestProtectedAction,
+    notify,
+  } = useMadar();
 
   const [ssid, setSsid] = useState(state.wifi.ssid);
   const [password, setPassword] = useState(state.wifi.password);
@@ -50,10 +64,13 @@ export const WifiSettingsPage: React.FC = () => {
   const [showGuestPass, setShowGuestPass] = useState(false);
   const [qrTarget, setQrTarget] = useState<'main' | 'guest'>('main');
   const [copiedPayload, setCopiedPayload] = useState(false);
+  const [guideOpen, setGuideOpen] = useState(true);
 
   const strength = useMemo(() => evaluatePasswordStrength(password), [password]);
   const ipValid = isValidIpv4(gatewayIp);
   const gatewayWillChange = ipValid && gatewayIp.trim() !== state.wifi.gatewayIp;
+  const displayGateway = ipValid ? gatewayIp.trim() : state.wifi.gatewayIp;
+  const routerUrl = `http://${displayGateway}`;
 
   const qrPayload = useMemo(() => {
     if (qrTarget === 'guest') {
@@ -119,6 +136,28 @@ export const WifiSettingsPage: React.FC = () => {
     }
   };
 
+  const handleCopySettingsSummary = async () => {
+    const summary = [
+      'ملخص إعدادات شبكة «مدار» لتطبيقها في الراوتر:',
+      `- بوابة الراوتر (Gateway IP): ${displayGateway}`,
+      `- اسم الشبكة الرئيسية (SSID): ${ssid.trim() || state.wifi.ssid}`,
+      `- كلمة المرور: ${password}`,
+      `- نوع التشفير: ${encryption}`,
+      `- إخفاء اسم الشبكة (Hide SSID): ${hiddenSsid ? 'مفعّل' : 'غير مفعّل'}`,
+      `- شبكة الضيوف: ${
+        guestEnabled
+          ? `${guestSsid || 'Madar-Guest'} | كلمة المرور: ${guestPassword} | حد السرعة: ${guestSpeedLimitMbps} Mbps`
+          : 'معطّلة'
+      }`,
+    ].join('\n');
+    try {
+      await navigator.clipboard.writeText(summary);
+      notify('تم نسخ ملخص الإعدادات — الصقها في صفحة الراوتر', 'success');
+    } catch {
+      notify('تعذّر النسخ', 'warning');
+    }
+  };
+
   const handleCopyQrString = async () => {
     try {
       await navigator.clipboard.writeText(qrPayload);
@@ -156,14 +195,150 @@ export const WifiSettingsPage: React.FC = () => {
         </span>
       </div>
 
+      {/* Instant Broadcast Control Card */}
+      <div className="surface-card flex flex-wrap items-center justify-between gap-4 p-4 sm:p-5">
+        <div className="flex items-center gap-3">
+          <div
+            className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl ${
+              broadcastStatus === 'active'
+                ? 'bg-emerald-500/15 text-emerald-500'
+                : broadcastStatus === 'restarting'
+                ? 'bg-sky-500/15 text-sky-500'
+                : broadcastStatus === 'sleep'
+                ? 'bg-amber-500/15 text-amber-500'
+                : 'bg-rose-500/15 text-rose-500'
+            }`}
+          >
+            {broadcastStatus === 'active' ? (
+              <Wifi className="h-5 w-5" />
+            ) : broadcastStatus === 'restarting' ? (
+              <RefreshCw className="h-5 w-5 animate-spin" />
+            ) : broadcastStatus === 'sleep' ? (
+              <MoonStar className="h-5 w-5" />
+            ) : (
+              <WifiOff className="h-5 w-5" />
+            )}
+          </div>
+          <div>
+            <div className="text-sm font-bold text-slate-900 dark:text-white">
+              التحكم الفوري ببث الشبكة
+            </div>
+            <div className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
+              {broadcastStatus === 'active'
+                ? 'البث نشط ومستقر (داخل لوحة مدار)'
+                : broadcastStatus === 'restarting'
+                ? 'جاري إعادة تشغيل الشبكة وتصفير مدة التشغيل...'
+                : broadcastStatus === 'sleep'
+                ? 'وضع النوم التلقائي نشط حالياً'
+                : 'بث الواي فاي متوقف مؤقتاً'}
+            </div>
+          </div>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2.5">
+          <button
+            type="button"
+            disabled={isRestartingNetwork}
+            onClick={() =>
+              requestProtectedAction('تغيير حالة بث الواي فاي', toggleWifiBroadcast)
+            }
+            className={`inline-flex items-center gap-2 rounded-2xl px-4 py-2.5 text-xs font-bold shadow-sm transition disabled:cursor-not-allowed disabled:opacity-60 ${
+              state.wifi.broadcastPaused
+                ? 'bg-emerald-600 text-white hover:bg-emerald-700'
+                : 'border border-slate-300 bg-white text-slate-800 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-white dark:hover:bg-slate-700'
+            }`}
+          >
+            <Power className="h-4 w-4" />
+            {state.wifi.broadcastPaused ? 'تشغيل الواي فاي' : 'إيقاف الواي فاي'}
+          </button>
+
+          <button
+            type="button"
+            disabled={isRestartingNetwork}
+            onClick={() =>
+              requestProtectedAction('إعادة تشغيل الشبكة والراوتر', restartNetwork)
+            }
+            className="inline-flex items-center gap-2 rounded-2xl border border-sky-500/40 bg-sky-500/10 px-4 py-2.5 text-xs font-bold text-sky-700 transition hover:bg-sky-500/20 disabled:cursor-not-allowed disabled:opacity-60 dark:text-sky-300"
+          >
+            <RefreshCw className={`h-4 w-4 ${isRestartingNetwork ? 'animate-spin' : ''}`} />
+            {isRestartingNetwork ? 'جاري إعادة التشغيل...' : 'إعادة تشغيل الشبكة'}
+          </button>
+        </div>
+      </div>
+
       {/* Router Application Notice */}
-      <div className="flex items-start gap-3 rounded-2xl border border-sky-500/30 bg-sky-500/5 p-4 text-xs text-slate-700 dark:bg-sky-500/10 dark:text-slate-200">
-        <Info className="mt-0.5 h-4 w-4 shrink-0 text-sky-500" />
-        <p className="leading-relaxed">
-          <strong className="text-slate-900 dark:text-white">تنبيه مهم:</strong>{' '}
-          تطبيق «مدار» يخطط ويحفظ إعدادات الشبكة محلياً على جهازك دون اتصال مباشر غير مصرح به بالراوتر. بعد تعديل الإعدادات هنا، يرجى تطبيق نفس القيم داخل لوحة إدارة الراوتر الحقيقي ({' '}
-          <span className="font-mono-num font-semibold">{state.wifi.gatewayIp}</span> ).
-        </p>
+      <div className="space-y-3 rounded-2xl border border-sky-500/30 bg-sky-500/5 p-4 text-xs text-slate-700 dark:bg-sky-500/10 dark:text-slate-200">
+        <div className="flex items-start gap-3">
+          <Info className="mt-0.5 h-4 w-4 shrink-0 text-sky-500" />
+          <p className="leading-relaxed">
+            <strong className="text-slate-900 dark:text-white">تنبيه مهم:</strong>{' '}
+            المتصفح يمنع تطبيقات الويب من التحكم المباشر بالراوتر الحقيقي حمايةً لأمانك، لذلك يحفظ تطبيق «مدار» الإعدادات محلياً على جهازك. بعد تعديل الإعدادات هنا، طبّق نفس القيم داخل لوحة إدارة الراوتر الحقيقي ({' '}
+            <span className="font-mono-num font-semibold" dir="ltr">
+              {displayGateway}
+            </span>{' '}
+            ).
+          </p>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <a
+            href={routerUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex items-center gap-1.5 rounded-xl bg-sky-500 px-3.5 py-2 text-xs font-bold text-white transition hover:bg-sky-600"
+          >
+            <ExternalLink className="h-3.5 w-3.5" />
+            <span>
+              فتح لوحة الراوتر (
+              <span className="font-mono-num" dir="ltr">
+                {displayGateway}
+              </span>
+              )
+            </span>
+          </a>
+
+          <button
+            type="button"
+            onClick={handleCopySettingsSummary}
+            className="inline-flex items-center gap-1.5 rounded-xl border border-sky-500/30 bg-white px-3.5 py-2 text-xs font-bold text-slate-800 transition hover:bg-sky-50 dark:bg-slate-900/70 dark:text-white dark:hover:bg-slate-800"
+          >
+            <Copy className="h-3.5 w-3.5 text-sky-500" />
+            نسخ ملخص الإعدادات
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setGuideOpen((v) => !v)}
+            className="inline-flex items-center gap-1 rounded-xl px-2.5 py-2 text-xs font-semibold text-sky-700 hover:bg-sky-500/10 dark:text-sky-300"
+          >
+            <span>كيف أطبّق هذه الإعدادات على الراوتر الحقيقي؟</span>
+            <ChevronDown
+              className={`h-3.5 w-3.5 transition-transform ${guideOpen ? 'rotate-180' : ''}`}
+            />
+          </button>
+        </div>
+
+        {guideOpen && (
+          <ol className="list-inside list-decimal space-y-1.5 rounded-xl border border-sky-500/20 bg-white/70 p-3 text-[11px] leading-relaxed text-slate-700 dark:bg-slate-950/40 dark:text-slate-200">
+            <li>اتصل بشبكة الواي فاي الخاصة بالراوتر من جوالك.</li>
+            <li>
+              تأكد من عنوان بوابة الراوتر الحقيقي: على الآيفون افتح{' '}
+              <strong>الإعدادات ← Wi-Fi ← أيقونة (i) بجانب شبكتك ← جهاز التوجيه (Router)</strong>{' '}
+              (غالباً ينتهي بـ <span className="font-mono-num" dir="ltr">.1</span> مثل{' '}
+              <span className="font-mono-num" dir="ltr">192.168.1.1</span> أو{' '}
+              <span className="font-mono-num" dir="ltr">192.168.8.1</span> أو{' '}
+              <span className="font-mono-num" dir="ltr">192.168.88.1</span>، أو راجع الملصق خلف الراوتر).
+            </li>
+            <li>
+              اضغط زر <strong>فتح لوحة الراوتر</strong> أعلاه وسجّل الدخول ببيانات الإدارة الموجودة على الملصق خلف الراوتر.
+            </li>
+            <li>
+              ادخل إعدادات <strong>Wi-Fi / WLAN</strong> وطابق الاسم وكلمة المرور ونوع التشفير ثم اضغط{' '}
+              <strong>حفظ</strong>؛ ولإيقاف أو إعادة تشغيل الراوتر الحقيقي افتح قسم{' '}
+              <strong>النظام (System / Reboot)</strong>.
+            </li>
+          </ol>
+        )}
       </div>
 
       <form onSubmit={handleSave} className="grid grid-cols-1 gap-5 xl:grid-cols-3">
@@ -203,7 +378,7 @@ export const WifiSettingsPage: React.FC = () => {
                     type="text"
                     value={gatewayIp}
                     onChange={(e) => setGatewayIp(e.target.value)}
-                    className={`font-mono-num w-full rounded-xl border bg-slate-50 px-3.5 py-2.5 text-sm text-slate-900 outline-none focus:ring-2 dark:bg-slate-900/70 dark:text-white ${
+                    className={`font-mono-num w-full rounded-xl border bg-slate-50 px-3.5 py-2.5 pr-10 text-sm text-slate-900 outline-none focus:ring-2 dark:bg-slate-900/70 dark:text-white ${
                       ipValid
                         ? 'border-slate-200 focus:border-sky-500 focus:ring-sky-500/20 dark:border-slate-700'
                         : 'border-rose-500 focus:ring-rose-500/20'

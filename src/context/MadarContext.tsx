@@ -48,6 +48,7 @@ interface MadarContextValue {
   readiness: ReturnType<typeof calculateSecurityReadiness>;
   sleepStatus: ReturnType<typeof evaluateSleepStatus>;
   broadcastStatus: BroadcastStatus;
+  isRestartingNetwork: boolean;
   toasts: ToastMessage[];
   dismissToast: (id: string) => void;
   notify: (title: string, severity?: ToastMessage['severity'], description?: string) => void;
@@ -75,6 +76,7 @@ interface MadarContextValue {
     details: string
   ) => void;
   toggleWifiBroadcast: () => void;
+  restartNetwork: () => void;
   updateWifiConfig: (patch: Partial<WifiConfig>, renumberDevices?: boolean) => void;
   toggleSecurityControl: (key: keyof Pick<
     SecurityConfig,
@@ -160,6 +162,30 @@ function uid(prefix: string): string {
   return `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
 }
 
+function restoreWifiDeviceSpeeds(devices: NetworkDevice[]): NetworkDevice[] {
+  return devices.map((d) => {
+    if (!d.connected || d.blocked || d.band === 'LAN') return d;
+    if (d.downloadMbps > 0 || d.uploadMbps > 0) return d;
+    const maxCap = d.speedLimitMbps ?? 250;
+    const baseDl = d.category === 'camera_iot' ? 0.8 : 12.4;
+    const baseUl = d.category === 'camera_iot' ? 4.5 : 3.2;
+    return {
+      ...d,
+      downloadMbps: Number(Math.min(maxCap, baseDl).toFixed(1)),
+      uploadMbps: Number(Math.min(maxCap, baseUl).toFixed(1)),
+    };
+  });
+}
+
+function zeroWifiDeviceSpeeds(devices: NetworkDevice[]): NetworkDevice[] {
+  return devices.map((d) => {
+    if (d.band === 'LAN') return d;
+    return d.downloadMbps === 0 && d.uploadMbps === 0
+      ? d
+      : { ...d, downloadMbps: 0, uploadMbps: 0 };
+  });
+}
+
 export const MadarProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [state, setState] = useState<MadarState>(loadInitialState);
   const [activeTab, setActiveTab] = useState<NavTab>('overview');
@@ -182,7 +208,21 @@ export const MadarProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   const [searchOpen, setSearchOpen] = useState(false);
   const [pinRequest, setPinRequest] = useState<PendingPinRequest | null>(null);
   const [clockTick, setClockTick] = useState<number>(() => Date.now());
+  const [isRestartingNetwork, setIsRestartingNetwork] = useState(false);
   const intruderIndexRef = useRef(0);
+  const stateRef = useRef(state);
+  stateRef.current = state;
+  const isRestartingRef = useRef(isRestartingNetwork);
+  isRestartingRef.current = isRestartingNetwork;
+  const restartTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (restartTimerRef.current !== null) {
+        window.clearTimeout(restartTimerRef.current);
+      }
+    };
+  }, []);
 
   // Sync theme class and meta theme-color
   useEffect(() => {
@@ -241,8 +281,18 @@ export const MadarProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     const timer = window.setInterval(() => {
       setClockTick(Date.now());
       setState((prev) => {
+        if (isRestartingRef.current) {
+          return {
+            ...prev,
+            devices: zeroWifiDeviceSpeeds(prev.devices),
+          };
+        }
         if (prev.wifi.broadcastPaused) {
-          return { ...prev, uptimeSeconds: prev.uptimeSeconds + 3 };
+          return {
+            ...prev,
+            uptimeSeconds: prev.uptimeSeconds + 3,
+            devices: zeroWifiDeviceSpeeds(prev.devices),
+          };
         }
         return {
           ...prev,
@@ -326,10 +376,11 @@ export const MadarProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   );
 
   const broadcastStatus: BroadcastStatus = useMemo(() => {
+    if (isRestartingNetwork) return 'restarting';
     if (state.wifi.broadcastPaused) return 'paused';
     if (sleepStatus.isGlobalSleepActive) return 'sleep';
     return 'active';
-  }, [state.wifi.broadcastPaused, sleepStatus.isGlobalSleepActive]);
+  }, [isRestartingNetwork, state.wifi.broadcastPaused, sleepStatus.isGlobalSleepActive]);
 
   const toggleTheme = useCallback(() => {
     setTheme((prev) => (prev === 'dark' ? 'light' : 'dark'));
@@ -406,28 +457,121 @@ export const MadarProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   );
 
   const toggleWifiBroadcast = useCallback(() => {
-    setState((prev) => {
-      const nextPaused = !prev.wifi.broadcastPaused;
-      return {
-        ...prev,
-        wifi: { ...prev.wifi, broadcastPaused: nextPaused },
-      };
-    });
-    const nextPaused = !state.wifi.broadcastPaused;
+    if (isRestartingRef.current) return;
+    const current = stateRef.current;
+    const nextPaused = !current.wifi.broadcastPaused;
+    const now = Date.now();
+    const shouldOverrideSleep =
+      !nextPaused &&
+      evaluateSleepStatus(
+        current.sleepRules,
+        current.devices,
+        current.sleepOverrideUntilMs,
+        new Date(now)
+      ).isGlobalSleepActive;
+
+    setState((prev) => ({
+      ...prev,
+      wifi: { ...prev.wifi, broadcastPaused: nextPaused },
+      sleepOverrideUntilMs: shouldOverrideSleep
+        ? now + 60 * 60_000
+        : prev.sleepOverrideUntilMs,
+      devices: nextPaused
+        ? zeroWifiDeviceSpeeds(prev.devices)
+        : restoreWifiDeviceSpeeds(prev.devices),
+    }));
+
+    const logDetails = nextPaused
+      ? 'تم إيقاف البث اللاسلكي للشبكة المنزلية من لوحة التحكم.'
+      : shouldOverrideSleep
+      ? 'تم استئناف بث الشبكة اللاسلكية مع تجاوز مؤقت لجدول النوم لمدة 60 دقيقة.'
+      : 'تم استئناف بث الشبكة اللاسلكية بنجاح.';
+
     addSecurityLog(
       nextPaused ? 'warning' : 'info',
       'wifi',
       nextPaused ? 'إيقاف بث الواي فاي مؤقتاً' : 'إعادة تشغيل بث الواي فاي',
-      nextPaused
-        ? 'تم إيقاف البث اللاسلكي للشبكة المنزلية من لوحة التحكم.'
-        : 'تم استئناف بث الشبكة اللاسلكية بنجاح.'
+      logDetails
     );
-    playSecuritySound(nextPaused ? 'warning' : 'info', state.security.soundEnabled);
+    playSecuritySound(nextPaused ? 'warning' : 'info', current.security.soundEnabled);
     notify(
       nextPaused ? 'تم إيقاف بث الواي فاي مؤقتاً' : 'تم تشغيل بث الواي فاي بنجاح',
-      nextPaused ? 'warning' : 'success'
+      nextPaused ? 'warning' : 'success',
+      shouldOverrideSleep ? 'تم تفعيل تجاوز مؤقت لساعات النوم لمدة 60 دقيقة.' : undefined
     );
-  }, [state.wifi.broadcastPaused, state.security.soundEnabled, addSecurityLog, notify]);
+  }, [addSecurityLog, notify]);
+
+  const restartNetwork = useCallback(() => {
+    if (isRestartingRef.current) return;
+    const current = stateRef.current;
+    isRestartingRef.current = true;
+    setIsRestartingNetwork(true);
+
+    setState((prev) => ({
+      ...prev,
+      wifi: { ...prev.wifi, broadcastPaused: false },
+      uptimeSeconds: 0,
+      devices: zeroWifiDeviceSpeeds(prev.devices),
+    }));
+
+    addSecurityLog(
+      'warning',
+      'wifi',
+      'إعادة تشغيل الشبكة والراوتر',
+      'بدأت عملية إعادة تشغيل بث الشبكة وتصفير عداد مدة التشغيل.'
+    );
+    playSecuritySound('warning', current.security.soundEnabled);
+    notify(
+      'جاري إعادة تشغيل الشبكة...',
+      'info',
+      'سيعود البث خلال ثوانٍ وتُصفّر مدة التشغيل.'
+    );
+
+    if (restartTimerRef.current !== null) {
+      window.clearTimeout(restartTimerRef.current);
+    }
+
+    restartTimerRef.current = window.setTimeout(() => {
+      restartTimerRef.current = null;
+      const latest = stateRef.current;
+      const now = Date.now();
+      const shouldOverrideSleep = evaluateSleepStatus(
+        latest.sleepRules,
+        latest.devices,
+        latest.sleepOverrideUntilMs,
+        new Date(now)
+      ).isGlobalSleepActive;
+
+      isRestartingRef.current = false;
+      setIsRestartingNetwork(false);
+      setClockTick(now);
+      setState((prev) => ({
+        ...prev,
+        wifi: { ...prev.wifi, broadcastPaused: false },
+        sleepOverrideUntilMs: shouldOverrideSleep
+          ? now + 60 * 60_000
+          : prev.sleepOverrideUntilMs,
+        devices: restoreWifiDeviceSpeeds(prev.devices),
+      }));
+
+      addSecurityLog(
+        'info',
+        'wifi',
+        'تمت إعادة تشغيل الشبكة بنجاح',
+        shouldOverrideSleep
+          ? 'عاد بث الواي فاي للعمل مع تجاوز مؤقت لجدول النوم لمدة 60 دقيقة.'
+          : 'عاد بث الواي فاي للعمل بشكل طبيعي.'
+      );
+      playSuccessChime(latest.security.soundEnabled);
+      notify(
+        'تمت إعادة تشغيل الشبكة بنجاح',
+        'success',
+        shouldOverrideSleep
+          ? 'عاد البث مع تجاوز مؤقت لساعات النوم لمدة 60 دقيقة.'
+          : 'عاد بث الواي فاي للعمل بشكل طبيعي.'
+      );
+    }, 3000);
+  }, [addSecurityLog, notify]);
 
   const updateWifiConfig = useCallback(
     (patch: Partial<WifiConfig>, renumberDevices = false) => {
@@ -930,6 +1074,7 @@ export const MadarProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     readiness,
     sleepStatus,
     broadcastStatus,
+    isRestartingNetwork,
     toasts,
     dismissToast,
     notify,
@@ -946,6 +1091,7 @@ export const MadarProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     updatePinSettings,
     addSecurityLog,
     toggleWifiBroadcast,
+    restartNetwork,
     updateWifiConfig,
     toggleSecurityControl,
     setNewDevicePolicy,

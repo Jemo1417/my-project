@@ -3,8 +3,14 @@ import type { PinGuardState } from '../types/network.ts';
 export const MAX_PIN_ATTEMPTS = 3;
 export const LOCKOUT_DURATION_MS = 60_000; // 60 seconds
 
+export function normalizeDigits(input: string): string {
+  return input
+    .replace(/[\u0660-\u0669]/g, (d) => String(d.charCodeAt(0) - 0x0660))
+    .replace(/[\u06F0-\u06F9]/g, (d) => String(d.charCodeAt(0) - 0x06f0));
+}
+
 export function validatePinFormat(pin: string): boolean {
-  return /^\d{4,6}$/.test(pin.trim());
+  return /^\d{4,6}$/.test(normalizeDigits(pin).trim());
 }
 
 export function isLockedOut(state: PinGuardState, nowMs: number = Date.now()): boolean {
@@ -46,7 +52,7 @@ export function verifyPinAttempt(
       ? 0
       : state.failedAttempts;
 
-  if (inputPin.trim() === state.pin) {
+  if (normalizeDigits(inputPin).trim() === normalizeDigits(state.pin).trim()) {
     return {
       success: true,
       lockedOut: false,

@@ -17,7 +17,7 @@ export type NewDevicePolicy = 'ask' | 'block' | 'allow';
 
 export type LogSeverity = 'info' | 'warning' | 'critical';
 
-export type BroadcastStatus = 'active' | 'paused' | 'sleep';
+export type BroadcastStatus = 'active' | 'paused' | 'sleep' | 'restarting';
 
 export interface DeviceSleepSchedule {
   enabled: boolean;

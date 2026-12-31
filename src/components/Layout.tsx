@@ -121,6 +121,8 @@ export const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) =>
                   className={`absolute inline-flex h-full w-full animate-ping rounded-full opacity-75 ${
                     broadcastStatus === 'active'
                       ? 'bg-emerald-400'
+                      : broadcastStatus === 'restarting'
+                      ? 'bg-sky-400'
                       : broadcastStatus === 'sleep'
                       ? 'bg-amber-400'
                       : 'bg-rose-400'
@@ -130,6 +132,8 @@ export const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) =>
                   className={`relative inline-flex h-2.5 w-2.5 rounded-full ${
                     broadcastStatus === 'active'
                       ? 'bg-emerald-500'
+                      : broadcastStatus === 'restarting'
+                      ? 'bg-sky-500'
                       : broadcastStatus === 'sleep'
                       ? 'bg-amber-500'
                       : 'bg-rose-500'
@@ -139,6 +143,8 @@ export const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) =>
               <span className="text-xs font-semibold text-slate-700 dark:text-slate-200">
                 {broadcastStatus === 'active'
                   ? 'البث نشط'
+                  : broadcastStatus === 'restarting'
+                  ? 'جاري إعادة التشغيل...'
                   : broadcastStatus === 'sleep'
                   ? 'وضع النوم'
                   : 'البث متوقف'}

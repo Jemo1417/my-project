@@ -8,6 +8,7 @@ import {
   FileBarChart2,
   MoonStar,
   Power,
+  RefreshCw,
   Router,
   Shield,
   ShieldAlert,
@@ -41,7 +42,9 @@ export const OverviewPage: React.FC = () => {
     readiness,
     sleepStatus,
     broadcastStatus,
+    isRestartingNetwork,
     toggleWifiBroadcast,
+    restartNetwork,
     activateCyberFortress,
     requestProtectedAction,
     setAuditOpen,
@@ -50,13 +53,17 @@ export const OverviewPage: React.FC = () => {
     clearSleepOverride,
   } = useMadar();
 
+  const wifiDown = state.wifi.broadcastPaused || isRestartingNetwork;
+
   const stats = useMemo(() => {
-    const activeDevices = state.devices.filter((d) => d.connected && !d.blocked);
+    const activeDevices = state.devices.filter(
+      (d) => d.connected && !d.blocked && (!wifiDown || d.band === 'LAN')
+    );
     const blockedCount = state.devices.filter((d) => d.blocked).length;
-    const totalDl = state.wifi.broadcastPaused
+    const totalDl = wifiDown
       ? 0
       : activeDevices.reduce((sum, d) => sum + d.downloadMbps, 0);
-    const totalUl = state.wifi.broadcastPaused
+    const totalUl = wifiDown
       ? 0
       : activeDevices.reduce((sum, d) => sum + d.uploadMbps, 0);
     const totalDailyGb = state.devices.reduce((sum, d) => sum + d.dailyUsageGb, 0);
@@ -67,7 +74,7 @@ export const OverviewPage: React.FC = () => {
       totalUl,
       totalDailyGb,
     };
-  }, [state.devices, state.wifi.broadcastPaused]);
+  }, [state.devices, wifiDown]);
 
   const hourlySeries = useMemo(() => {
     return HOUR_LABELS.map((label, idx) => {
@@ -114,6 +121,8 @@ export const OverviewPage: React.FC = () => {
                 className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-semibold ${
                   broadcastStatus === 'active'
                     ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
+                    : broadcastStatus === 'restarting'
+                    ? 'bg-sky-500/15 text-sky-700 dark:text-sky-300'
                     : broadcastStatus === 'sleep'
                     ? 'bg-amber-500/15 text-amber-700 dark:text-amber-300'
                     : 'bg-rose-500/15 text-rose-700 dark:text-rose-300'
@@ -121,6 +130,8 @@ export const OverviewPage: React.FC = () => {
               >
                 {broadcastStatus === 'active' ? (
                   <Wifi className="h-3.5 w-3.5" />
+                ) : broadcastStatus === 'restarting' ? (
+                  <RefreshCw className="h-3.5 w-3.5 animate-spin" />
                 ) : broadcastStatus === 'sleep' ? (
                   <MoonStar className="h-3.5 w-3.5" />
                 ) : (
@@ -128,6 +139,8 @@ export const OverviewPage: React.FC = () => {
                 )}
                 {broadcastStatus === 'active'
                   ? 'البث نشط ومستقر'
+                  : broadcastStatus === 'restarting'
+                  ? 'جاري إعادة تشغيل الشبكة...'
                   : broadcastStatus === 'sleep'
                   ? 'وضع النوم التلقائي نشط'
                   : 'بث الواي فاي متوقف يدوياً'}
@@ -157,13 +170,14 @@ export const OverviewPage: React.FC = () => {
           </div>
 
           {/* Quick Action Buttons */}
-          <div className="flex flex-wrap items-center gap-2.5 lg:shrink-0 lg:flex-nowrap">
+          <div className="flex flex-wrap items-center gap-2.5 lg:shrink-0 lg:flex-wrap lg:justify-end">
             <button
               type="button"
+              disabled={isRestartingNetwork}
               onClick={() =>
                 requestProtectedAction('تغيير حالة بث الواي فاي', toggleWifiBroadcast)
               }
-              className={`inline-flex whitespace-nowrap items-center gap-2 rounded-2xl px-4 py-2.5 text-xs font-bold transition shadow-sm ${
+              className={`inline-flex whitespace-nowrap items-center gap-2 rounded-2xl px-4 py-2.5 text-xs font-bold transition shadow-sm disabled:cursor-not-allowed disabled:opacity-60 ${
                 state.wifi.broadcastPaused
                   ? 'bg-emerald-600 text-white hover:bg-emerald-700'
                   : 'border border-slate-300 bg-white text-slate-800 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-white dark:hover:bg-slate-700'
@@ -171,6 +185,18 @@ export const OverviewPage: React.FC = () => {
             >
               <Power className="h-4 w-4" />
               {state.wifi.broadcastPaused ? 'تشغيل الواي فاي' : 'إيقاف الواي فاي'}
+            </button>
+
+            <button
+              type="button"
+              disabled={isRestartingNetwork}
+              onClick={() =>
+                requestProtectedAction('إعادة تشغيل الشبكة والراوتر', restartNetwork)
+              }
+              className="inline-flex whitespace-nowrap items-center gap-2 rounded-2xl border border-sky-500/40 bg-sky-500/10 px-4 py-2.5 text-xs font-bold text-sky-700 transition hover:bg-sky-500/20 disabled:cursor-not-allowed disabled:opacity-60 dark:text-sky-300"
+            >
+              <RefreshCw className={`h-4 w-4 ${isRestartingNetwork ? 'animate-spin' : ''}`} />
+              {isRestartingNetwork ? 'جاري إعادة التشغيل...' : 'إعادة تشغيل الشبكة'}
             </button>
 
             <button
@@ -239,6 +265,8 @@ export const OverviewPage: React.FC = () => {
               className={`h-4 w-4 ${
                 broadcastStatus === 'active'
                   ? 'text-emerald-500'
+                  : broadcastStatus === 'restarting'
+                  ? 'text-sky-500'
                   : broadcastStatus === 'sleep'
                   ? 'text-amber-500'
                   : 'text-rose-500'
@@ -248,6 +276,8 @@ export const OverviewPage: React.FC = () => {
           <div className="mt-2 text-lg font-bold text-slate-900 dark:text-white">
             {broadcastStatus === 'active'
               ? 'نشط'
+              : broadcastStatus === 'restarting'
+              ? 'يعيد التشغيل...'
               : broadcastStatus === 'sleep'
               ? 'وضع النوم'
               : 'متوقف'}
@@ -506,7 +536,9 @@ export const OverviewPage: React.FC = () => {
               .filter((d) => !d.blocked)
               .sort((a, b) => b.downloadMbps + b.uploadMbps - (a.downloadMbps + a.uploadMbps))
               .slice(0, 4)
-              .map((d) => (
+              .map((d) => {
+                const pausedWifiDevice = wifiDown && d.band !== 'LAN';
+                return (
                 <div key={d.id} className="flex items-center justify-between gap-3 py-3">
                   <div className="min-w-0">
                     <div className="flex items-center gap-1.5">
@@ -518,6 +550,17 @@ export const OverviewPage: React.FC = () => {
                           موثوق
                         </span>
                       )}
+                      {pausedWifiDevice && (
+                        <span
+                          className={`rounded px-1.5 py-0.5 text-[10px] font-semibold ${
+                            isRestartingNetwork
+                              ? 'bg-sky-500/15 text-sky-600 dark:text-sky-400'
+                              : 'bg-rose-500/15 text-rose-600 dark:text-rose-400'
+                          }`}
+                        >
+                          {isRestartingNetwork ? 'إعادة تشغيل...' : 'البث متوقف'}
+                        </span>
+                      )}
                     </div>
                     <div className="font-mono-num text-[11px] text-slate-500">
                       {d.ip} • {d.band}
@@ -525,14 +568,15 @@ export const OverviewPage: React.FC = () => {
                   </div>
                   <div className="shrink-0 text-left">
                     <div className="font-mono-num text-xs font-bold text-sky-600 dark:text-sky-400">
-                      ↓ {d.downloadMbps.toFixed(1)} Mbps
+                      ↓ {(pausedWifiDevice ? 0 : d.downloadMbps).toFixed(1)} Mbps
                     </div>
                     <div className="font-mono-num text-[11px] text-emerald-600 dark:text-emerald-400">
-                      ↑ {d.uploadMbps.toFixed(1)} Mbps
+                      ↑ {(pausedWifiDevice ? 0 : d.uploadMbps).toFixed(1)} Mbps
                     </div>
                   </div>
                 </div>
-              ))}
+                );
+              })}
           </div>
         </div>
 

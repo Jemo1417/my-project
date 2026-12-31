@@ -18,7 +18,7 @@ import { ToggleSwitch } from '../components/ToggleSwitch.tsx';
 import { useMadar } from '../context/MadarContext.tsx';
 import { runAttackSimulation } from '../lib/attackSimulator.ts';
 import { playSecuritySound } from '../lib/audio.ts';
-import { validatePinFormat } from '../lib/pinGuard.ts';
+import { normalizeDigits, validatePinFormat } from '../lib/pinGuard.ts';
 import type { LogSeverity, NewDevicePolicy } from '../types/network.ts';
 
 const ROUTER_HARDENING_STEPS = [
@@ -350,7 +350,7 @@ export const SecurityFortressPage: React.FC = () => {
                 maxLength={6}
                 value={newPin}
                 onChange={(e) => {
-                  setNewPin(e.target.value.replace(/\D/g, ''));
+                  setNewPin(normalizeDigits(e.target.value).replace(/\D/g, ''));
                   setPinError(null);
                 }}
                 placeholder="رمز PIN جديد (4-6 أرقام)"

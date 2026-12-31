@@ -28,6 +28,30 @@
       "created_at": "2026-12-31T00:12:39.922Z",
       "sender": "ios",
       "is_cancelled": false
+    },
+    {
+      "id": "61576d8f-a0bb-4616-aeaf-7fa79dc0868d",
+      "role": "user",
+      "content": "اسمع كيف اسوي ذي لانه طلع لي هذا الشعار والشي الثاني ياخي ما تشتغل خاصية اعادة تشغيل الشبكة وايقافها اصلح الخلل \n\nتنبيه مهم: تطبيق «مدار» يخطط ويحفظ إعدادات الشبكة محلياً على جهازك دون اتصال مباشر غير مصرح به بالراوتر. بعد تعديل الإعدادات هنا، يرجى تطبيق نفس القيم داخل لوحة إدارة الراوتر الحقيقي ( 192.168.88 .100).",
+      "status": "cancelled",
+      "model": "gemini-pro-orchestrator-neon",
+      "client_type": "gemini-bridge",
+      "parent_message_id": null,
+      "created_at": "2026-12-31T00:44:33.335Z",
+      "sender": "ios",
+      "is_cancelled": true
+    },
+    {
+      "id": "38b71b66-cca2-463b-8e9d-6845fde15d5f",
+      "role": "user",
+      "content": "I attached an image: .antigravity/uploads/photo-1798677945-1.jpg.\n\nاسمع كيف اسوي ذي لانه طلع لي هذا الشعار والشي الثاني ياخي ما تشتغل خاصية اعادة تشغيل الشبكة وايقافها اصلح الخلل \n\nتنبيه مهم: تطبيق «مدار» يخطط ويحفظ إعدادات الشبكة محلياً على جهازك دون اتصال مباشر غير مصرح به بالراوتر. بعد تعديل الإعدادات هنا، يرجى تطبيق نفس القيم داخل لوحة إدارة الراوتر الحقيقي ( 192.168.88 .100).",
+      "status": "pending",
+      "model": "gemini-pro-orchestrator-neon",
+      "client_type": "gemini-bridge",
+      "parent_message_id": null,
+      "created_at": "2026-12-31T00:45:48.481Z",
+      "sender": "ios",
+      "is_cancelled": false
     }
   ]
 }

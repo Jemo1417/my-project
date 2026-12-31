@@ -22,6 +22,7 @@ import {
   MAX_PIN_ATTEMPTS,
   getRemainingLockoutSeconds,
   isLockedOut,
+  normalizeDigits,
   validatePinFormat,
   verifyPinAttempt,
 } from '../src/lib/pinGuard.ts';
@@ -252,6 +253,9 @@ test('sleep engine handles overnight window, smart exemptions, personal sleep & 
 });
 
 test('PIN guard locks out after 3 failed attempts and resets after expiry or success', () => {
+  assert.equal(normalizeDigits('١٢٣٤'), '1234');
+  assert.equal(normalizeDigits('۱۲۳۴'), '1234');
+  assert.equal(validatePinFormat('١٢٣٤'), true);
   assert.equal(validatePinFormat('123'), false);
   assert.equal(validatePinFormat('1234'), true);
   assert.equal(validatePinFormat('123456'), true);
@@ -290,11 +294,18 @@ test('PIN guard locks out after 3 failed attempts and resets after expiry or suc
   assert.equal(blocked.success, false);
   assert.equal(blocked.lockedOut, true);
 
-  // After lockout expires, correct PIN succeeds
+  // After lockout expires, correct PIN succeeds (including Arabic-Indic digits)
   const afterExpiry = verifyPinAttempt(state, '4829', t0 + 2000 + LOCKOUT_DURATION_MS + 1);
   assert.equal(afterExpiry.success, true);
   assert.equal(afterExpiry.nextState.failedAttempts, 0);
   assert.equal(afterExpiry.nextState.lockedUntilMs, null);
+
+  const arabicPinResult = verifyPinAttempt(
+    { pin: '4829', enabled: true, failedAttempts: 0, lockedUntilMs: null },
+    '٤٨٢٩',
+    t0
+  );
+  assert.equal(arabicPinResult.success, true);
 });
 
 test('report generator produces UTF-8 BOM CSV and Arabic executive TXT report', () => {
