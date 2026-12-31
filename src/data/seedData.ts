@@ -37,9 +37,11 @@ export const INITIAL_STATE: MadarState = {
   },
   pinGuard: {
     pin: '1234',
+    isDefaultPin: true,
     enabled: true,
     failedAttempts: 0,
     lockedUntilMs: null,
+    lockoutCount: 0,
   },
   devices: [
     {

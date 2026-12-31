@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   Activity,
   AlertTriangle,
@@ -14,11 +14,13 @@ import {
   Volume2,
   VolumeX,
 } from 'lucide-react';
+import { CyberLabSuite } from '../components/CyberLabSuite.tsx';
 import { ToggleSwitch } from '../components/ToggleSwitch.tsx';
 import { useMadar } from '../context/MadarContext.tsx';
 import { runAttackSimulation } from '../lib/attackSimulator.ts';
 import { playSecuritySound } from '../lib/audio.ts';
 import { normalizeDigits, validatePinFormat } from '../lib/pinGuard.ts';
+import type { SiemVerificationResult } from '../lib/siemChain.ts';
 import type { LogSeverity, NewDevicePolicy } from '../types/network.ts';
 
 const ROUTER_HARDENING_STEPS = [
@@ -60,6 +62,8 @@ export const SecurityFortressPage: React.FC = () => {
     toggleSound,
     simulateNewDeviceAttempt,
     updatePinSettings,
+    verifySiemChain,
+    simulateLogTamperTest,
     requestProtectedAction,
     notify,
   } = useMadar();
@@ -71,6 +75,46 @@ export const SecurityFortressPage: React.FC = () => {
   const [logFilter, setLogFilter] = useState<'all' | LogSeverity>('all');
   const [newPin, setNewPin] = useState('');
   const [pinError, setPinError] = useState<string | null>(null);
+  const [siemStatus, setSiemStatus] = useState<SiemVerificationResult | null>(null);
+  const [tamperDemoResult, setTamperDemoResult] = useState<SiemVerificationResult | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    verifySiemChain()
+      .then((res) => {
+        if (active) setSiemStatus(res);
+      })
+      .catch(() => {
+        // ignore
+      });
+    return () => {
+      active = false;
+    };
+  }, [state.securityLogs.length, verifySiemChain]);
+
+  const handleVerifySiem = async () => {
+    setTamperDemoResult(null);
+    const res = await verifySiemChain();
+    setSiemStatus(res);
+    notify(
+      res.valid
+        ? `سلسلة SIEM سليمة ✓ (${res.checkedCount} سجل متحقق بـ SHA-256)`
+        : `تحذير! تم كشف تلاعب في السجل ${res.tamperedId}`,
+      res.valid ? 'success' : 'critical'
+    );
+  };
+
+  const handleTamperDemo = async () => {
+    const res = await simulateLogTamperTest();
+    setTamperDemoResult(res);
+    playSecuritySound(res.valid ? 'info' : 'critical', state.security.soundEnabled);
+    notify(
+      res.valid
+        ? 'لم يتم العثور على سجلات للاختبار'
+        : `نجح كشف التلاعب! رُصد تعديل حرف واحد في السجل ${res.tamperedId}`,
+      res.valid ? 'info' : 'warning'
+    );
+  };
 
   const filteredLogs = useMemo(() => {
     if (logFilter === 'all') return state.securityLogs;
@@ -214,6 +258,9 @@ export const SecurityFortressPage: React.FC = () => {
         </div>
       </section>
 
+      {/* Live Browser Cybersecurity Lab Suite */}
+      <CyberLabSuite />
+
       {/* Policy + Audio + PIN Lock Row */}
       <section className="grid grid-cols-1 gap-4 lg:grid-cols-3">
         {/* New Device Policy */}
@@ -339,8 +386,12 @@ export const SecurityFortressPage: React.FC = () => {
             />
           </div>
           <p className="text-xs leading-relaxed text-slate-500 dark:text-slate-400">
-            يحمي التعديلات الحساسة ويُغلق الواجهة لمدة 60 ثانية بعد <strong>3 محاولات خاطئة</strong> مع تسجيل الحادثة وإطلاق إنذار حرج.
+            يحمي التعديلات الحساسة ويُغلق الواجهة بحظر تصاعدي (60ث ← 120ث ← 240ث) بعد <strong>3 محاولات خاطئة</strong> مع تسجيل الحادثة وإطلاق إنذار حرج.
           </p>
+          <div className="inline-flex items-center gap-1.5 rounded-full bg-emerald-500/15 px-2.5 py-1 text-[10px] font-bold text-emerald-700 dark:text-emerald-300">
+            <ShieldCheck className="h-3 w-3" />
+            <span>تشفير SHA-256 + Salt | حظر تصاعدي</span>
+          </div>
 
           <form onSubmit={handleUpdatePin} className="space-y-2.5 pt-1">
             <div className="relative">
@@ -518,34 +569,85 @@ export const SecurityFortressPage: React.FC = () => {
       <section className="grid grid-cols-1 gap-5 xl:grid-cols-3">
         {/* Security Log */}
         <div className="surface-card overflow-hidden xl:col-span-2">
-          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 p-5 dark:border-slate-800">
-            <h2 className="flex items-center gap-2 text-base font-bold text-slate-900 dark:text-white">
-              <Activity className="h-5 w-5 text-sky-500" />
-              سجل الأحداث الأمنية ({filteredLogs.length})
-            </h2>
-            <div className="flex gap-1 text-[11px] font-semibold">
-              {(
-                [
-                  { id: 'all', label: 'الكل' },
-                  { id: 'critical', label: 'حرج' },
-                  { id: 'warning', label: 'تحذير' },
-                  { id: 'info', label: 'معلومة' },
-                ] as { id: 'all' | LogSeverity; label: string }[]
-              ).map((f) => (
-                <button
-                  key={f.id}
-                  type="button"
-                  onClick={() => setLogFilter(f.id)}
-                  className={`rounded-lg px-2.5 py-1 transition ${
-                    logFilter === f.id
-                      ? 'bg-slate-900 text-white dark:bg-sky-500'
-                      : 'bg-slate-100 text-slate-500 dark:bg-slate-800 dark:text-slate-300'
-                  }`}
-                >
-                  {f.label}
-                </button>
-              ))}
+          <div className="space-y-3 border-b border-slate-200 p-5 dark:border-slate-800">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2 className="flex items-center gap-2 text-base font-bold text-slate-900 dark:text-white">
+                <Activity className="h-5 w-5 text-sky-500" />
+                سجل الأحداث الأمنية ({filteredLogs.length})
+              </h2>
+              <div className="flex gap-1 text-[11px] font-semibold">
+                {(
+                  [
+                    { id: 'all', label: 'الكل' },
+                    { id: 'critical', label: 'حرج' },
+                    { id: 'warning', label: 'تحذير' },
+                    { id: 'info', label: 'معلومة' },
+                  ] as { id: 'all' | LogSeverity; label: string }[]
+                ).map((f) => (
+                  <button
+                    key={f.id}
+                    type="button"
+                    onClick={() => setLogFilter(f.id)}
+                    className={`rounded-lg px-2.5 py-1 transition ${
+                      logFilter === f.id
+                        ? 'bg-slate-900 text-white dark:bg-sky-500'
+                        : 'bg-slate-100 text-slate-500 dark:bg-slate-800 dark:text-slate-300'
+                    }`}
+                  >
+                    {f.label}
+                  </button>
+                ))}
+              </div>
             </div>
+
+            {/* SIEM SHA-256 Hash Chain Integrity Bar */}
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-slate-200/80 bg-slate-50/90 px-3.5 py-2.5 text-[11px] dark:border-slate-800 dark:bg-slate-900/60">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="font-bold text-slate-800 dark:text-slate-200">
+                  سلامة سجل SIEM (سلسلة SHA-256):
+                </span>
+                {siemStatus && (
+                  <span
+                    className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 font-bold ${
+                      siemStatus.valid
+                        ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
+                        : 'bg-rose-500/15 text-rose-700 dark:text-rose-300'
+                    }`}
+                  >
+                    {siemStatus.valid ? 'سلسلة سليمة ✓' : 'تم كشف تلاعب!'}
+                  </span>
+                )}
+                {siemStatus && (
+                  <span className="font-mono-num text-[10px] text-slate-500" dir="ltr">
+                    Head: {siemStatus.headHash.slice(0, 12)}...
+                  </span>
+                )}
+              </div>
+
+              <div className="flex flex-wrap items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={handleVerifySiem}
+                  className="rounded-lg bg-sky-500/15 px-2.5 py-1 font-bold text-sky-700 hover:bg-sky-500/25 dark:text-sky-300"
+                >
+                  تحقق SHA-256
+                </button>
+                <button
+                  type="button"
+                  onClick={handleTamperDemo}
+                  className="rounded-lg bg-amber-500/15 px-2.5 py-1 font-bold text-amber-700 hover:bg-amber-500/25 dark:text-amber-300"
+                >
+                  اختبار كشف التلاعب
+                </button>
+              </div>
+            </div>
+
+            {tamperDemoResult && !tamperDemoResult.valid && (
+              <div className="rounded-xl border border-amber-500/35 bg-amber-500/10 px-3 py-2 text-[11px] font-medium text-amber-800 dark:text-amber-200">
+                نتيجة اختبار الكشف (على نسخة مؤقتة بالذاكرة دون تعديل السجل الفعلي): بمجرد تعديل حرف واحد، انكسرت سلسلة SHA-256 ورُصد السجل المتلاعب بدقة:{' '}
+                <strong className="font-mono-num">{tamperDemoResult.tamperedId}</strong> (الفهرس #{tamperDemoResult.tamperedIndex}).
+              </div>
+            )}
           </div>
 
           <div className="max-h-96 divide-y divide-slate-100 overflow-y-auto dark:divide-slate-800">

@@ -64,6 +64,30 @@
       "created_at": "2026-12-31T12:59:47.157Z",
       "sender": "ios",
       "is_cancelled": false
+    },
+    {
+      "id": "7382b8c8-a4b7-4947-9b8a-cada53d6cd06",
+      "role": "agent",
+      "content": "أبشر، وبكل صراحة ووضوح تقني قبل كل شيء حتى ما أضيع وقتك:\n\n### 1) لماذا لا أقدر أفتح الرابط `192.168.0.1/#/15b984991dfa780777ee7337a72d6b6a`، ولماذا تطبيق الويب لا يتحكم بالراوتر مباشرة؟\n* **الرابط محلي فقط:** العنوان `192.168.0.1` خاص بشبكة الواي فاي داخل بيتك فقط ولا يمكن لأي جهة خارج بيتك فتحه، والجزء `#/15b984991dfa780777ee7337a72d6b6a` هو رمز جلسة مؤقت ينتهي بمجرد تسجيل الخروج.\n* **حظر المتصفح (Safari / Chrome):** أي تطبيق ويب/PWA يعمل عبر الإنترنت (`HTTPS` مثل GitHub Pages) **ممنوع أمنياً من قِبل المتصفح** من إرسال أوامر مباشرة إلى راوتر محلي (`HTTP 192.168.0.1`) بسبب قيود **Mixed Content** و**CORS**، بالإضافة إلى أن راوتر **OPPO 5G CPE T2** لا يفتح API عام لتطبيقات الويب الخارجية ولا يقبل أوامر التحكم (إطفاء الواي فاي، حظر الأجهزة، تغيير الباسوورد، إعادة التشغيل) إلا من **صفحته الداخلية** أو من **تطبيقه الرسمي**.\n\n---\n\n### 2) كيف تتحكم فعلياً وبشكل كامل في OPPO 5G CPE T2 الآن؟\nلديك طريقتان حقيقيتان ومضمونتان من الجوال فوراً:\n1. **تطبيق OPPO Connect الرسمي (للآيفون):**\n   حمّله من App Store: [OPPO Connect](https://apps.apple.com/app/oppo-connect/id1631486016) — يتصل مباشرة بالراوتر ويتحكم بالواي فاي والأجهزة المتصلة وحظرها وشبكة الضيوف.\n2. **لوحة الراوتر المباشرة (`http://192.168.0.1` أو `http://oppowifi.com`):**\n   افتح `http://192.168.0.1` في Safari على الآيفون واضغط **مشاركة ← إضافة إلى الصفحة الرئيسية**، فتصير عندك أيقونة تحكم كامل وفوري بالراوتر بجانب تطبيق «مدار».\n\n> **وإذا عندك كمبيوتر (Windows/Mac) شغال على نفس الواي فاي وتبغى نربط «مدار» فعلياً بالراوتر عبر جسر محلي (Local Bridge):**\n> افتح `http://192.168.0.1` من Chrome على الكمبيوتر ← اضغط `F12` ← تبويب **Network** ← سجّل دخول وجرّب تعديل الواي فاي ثم أرسل لي أسماء الطلبات (Endpoints) التي ظهرت، وبإذن الله أبني لك سكربت جسر محلي يربط «مدار» مباشرة براوترك.\n\n---\n\n### 3) ما الذي طوّرناه في تطبيق «مدار» خصيصاً لجهازك OPPO 5G CPE T2؟\nتم تخصيص التطبيق بالكامل لراوتر **OPPO 5G CPE T2** وحفظ التحديثات وإعادة بناء النسخة:\n* **تخصيص ملف الراوتر الافتراضي:** ضبط البوابة الافتراضية على `192.168.0.1` ونطاق `oppowifi.com` في [routerControl.ts](https://github.com/Jemo1417/my-project/blob/main/src/lib/routerControl.ts) و[seedData.ts](https://github.com/Jemo1417/my-project/blob/main/src/data/seedData.ts) و[MadarContext.tsx](https://github.com/Jemo1417/my-project/blob/main/src/context/MadarContext.tsx).\n* **إضافة «مركز التحكم الحقيقي براوتر OPPO 5G CPE T2»** في [OppoRouterControlPanel.tsx](https://github.com/Jemo1417/my-project/blob/main/src/components/OppoRouterControlPanel.tsx) وربطه بـ [OverviewPage.tsx](https://github.com/Jemo1417/my-project/blob/main/src/pages/OverviewPage.tsx) و[WifiSettingsPage.tsx](https://github.com/Jemo1417/my-project/blob/main/src/pages/WifiSettingsPage.tsx) و[Layout.tsx](https://github.com/Jemo1417/my-project/blob/main/src/components/Layout.tsx):\n  * زر سريع في كل الصفحات لفتح **`http://192.168.0.1`** و**`http://oppowifi.com`** وتطبيق **OPPO Connect** بضغطة واحدة.\n  * تنظيف تلقائي لروابط الجلسات المؤقتة مثل `192.168.0.1/#/...` وحفظ العنوان الثابت.\n  * **خريطة تحكم تفاعلية خطوة بخطوة** (عربي/إنجليزي) لكل قوائم OPPO 5G CPE T2: الواي فاي وإخفاء الشبكة، حظر الأجهزة بـ MAC، شبكة الضيوف، مؤقت النوم، إعادة التشغيل، وتحصين WPS/UPnP.\n  * زر **«ضبط بوابة مدار على 192.168.0.1»** وزر **«نسخ MAC»** لكل جهاز في [DevicesPage.tsx](https://github.com/Jemo1417/my-project/blob/main/src/pages/DevicesPage.tsx) للصقه مباشرة في قائمة الحظر داخل راوترك.\n* **التحقق:** نجحت جميع الاختبارات (`10/10`) في [madar.test.ts](https://github.com/Jemo1417/my-project/blob/main/tests/madar.test.ts) واكتمل بناء الإنتاج (`tsc -b && vite build`) بنجاح، وتم حفظ التغييرات.",
+      "status": "completed",
+      "model": "gemini-pro-orchestrator-neon",
+      "client_type": "gemini-bridge",
+      "parent_message_id": "fe9ac119-84e3-4cac-8c5c-0731d15db167",
+      "created_at": "2026-12-31T13:04:15.299Z",
+      "sender": "macOS",
+      "is_cancelled": false
+    },
+    {
+      "id": "ef041084-5502-4da3-b1ba-642baf4a158a",
+      "role": "user",
+      "content": "احنا في تحدي امن سبراني مبغا استرا وكلاود يفوزون علينا",
+      "status": "pending",
+      "model": "gemini-pro-orchestrator-neon",
+      "client_type": "gemini-bridge",
+      "parent_message_id": null,
+      "created_at": "2026-12-31T13:05:42.982Z",
+      "sender": "ios",
+      "is_cancelled": false
     }
   ]
 }

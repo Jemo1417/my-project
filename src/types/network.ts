@@ -94,10 +94,14 @@ export interface SecurityConfig {
 }
 
 export interface PinGuardState {
-  pin: string; // 4-6 digits
+  pin?: string; // legacy only; wiped from localStorage after migration
+  pinHash?: string; // SHA-256 hex of `${pinSalt}:${normalizedPin}`
+  pinSalt?: string; // random hex salt
+  isDefaultPin?: boolean; // true only while still on default '1234'
   enabled: boolean;
   failedAttempts: number;
   lockedUntilMs: number | null;
+  lockoutCount?: number; // for exponential backoff (60s -> 120s -> 240s)
 }
 
 export interface SecurityEvent {
@@ -107,6 +111,8 @@ export interface SecurityEvent {
   category: 'auth' | 'device' | 'firewall' | 'wifi' | 'sleep' | 'system';
   title: string;
   details: string;
+  prevHash?: string;
+  entryHash?: string;
 }
 
 export interface SpeedTestResult {

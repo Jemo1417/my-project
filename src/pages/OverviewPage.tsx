@@ -216,6 +216,15 @@ export const OverviewPage: React.FC = () => {
 
             <button
               type="button"
+              onClick={() => setActiveTab('security')}
+              className="inline-flex whitespace-nowrap items-center gap-2 rounded-2xl border border-emerald-500/40 bg-emerald-500/10 px-4 py-2.5 text-xs font-bold text-emerald-700 transition hover:bg-emerald-500/20 dark:text-emerald-300"
+            >
+              <Shield className="h-4 w-4" />
+              مختبر الأمن السيبراني الحي
+            </button>
+
+            <button
+              type="button"
               onClick={() => setAuditOpen(true)}
               className="inline-flex whitespace-nowrap items-center gap-2 rounded-2xl border border-slate-300 bg-white px-4 py-2.5 text-xs font-bold text-slate-800 transition hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-white dark:hover:bg-slate-700"
             >

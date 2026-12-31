@@ -20,12 +20,22 @@ import {
 import {
   LOCKOUT_DURATION_MS,
   MAX_PIN_ATTEMPTS,
+  getLockoutDurationMs,
   getRemainingLockoutSeconds,
+  hashPinWithSalt,
   isLockedOut,
   normalizeDigits,
+  timingSafeEqualHex,
   validatePinFormat,
   verifyPinAttempt,
+  verifyPinAttemptAsync,
 } from '../src/lib/pinGuard.ts';
+import { sealSecurityLogs, verifyLogChain } from '../src/lib/siemChain.ts';
+import {
+  analyzePasswordSecurity,
+  analyzeUrlThreat,
+  parseHibpRangeResponse,
+} from '../src/lib/cyberLab.ts';
 import {
   UTF8_BOM,
   escapeCsvCell,
@@ -415,4 +425,146 @@ test('routerControl normalizes OPPO CPE T2 URLs, strips session hashes, and reje
   assert.ok(summary.includes('OPPO 5G CPE T2'));
   assert.ok(summary.includes('http://192.168.0.1'));
   assert.ok(summary.includes('HomeNet'));
+});
+
+test('salted SHA-256 PIN hashing, constant-time compare, and exponential lockout backoff', async () => {
+  const { hash, salt } = await hashPinWithSalt('4829');
+  assert.equal(hash.length, 64);
+  assert.equal(salt.length, 32);
+  assert.equal(timingSafeEqualHex(hash, hash), true);
+  assert.equal(timingSafeEqualHex(hash, '0'.repeat(64)), false);
+
+  assert.equal(getLockoutDurationMs(0), 60_000);
+  assert.equal(getLockoutDurationMs(1), 120_000);
+  assert.equal(getLockoutDurationMs(2), 240_000);
+  assert.equal(getLockoutDurationMs(10), 480_000);
+
+  let pinState: PinGuardState = {
+    pinHash: hash,
+    pinSalt: salt,
+    isDefaultPin: false,
+    enabled: true,
+    failedAttempts: 0,
+    lockedUntilMs: null,
+    lockoutCount: 0,
+  };
+
+  // Correct PIN with Arabic-Indic digits
+  const ok = await verifyPinAttemptAsync(pinState, '٤٨٢٩', 1000);
+  assert.equal(ok.success, true);
+
+  // Trigger first lockout (60s)
+  const w1 = await verifyPinAttemptAsync(pinState, '0000', 1000);
+  const w2 = await verifyPinAttemptAsync(w1.nextState, '1111', 2000);
+  const w3 = await verifyPinAttemptAsync(w2.nextState, '2222', 3000);
+  assert.equal(w3.lockedOut, true);
+  assert.equal(w3.lockoutDurationSec, 60);
+
+  // After first lockout expires, trigger second lockout (120s backoff)
+  const t2 = 3000 + 60_001;
+  const x1 = await verifyPinAttemptAsync(w3.nextState, '0000', t2);
+  const x2 = await verifyPinAttemptAsync(x1.nextState, '1111', t2 + 100);
+  const x3 = await verifyPinAttemptAsync(x2.nextState, '2222', t2 + 200);
+  assert.equal(x3.lockedOut, true);
+  assert.equal(x3.lockoutDurationSec, 120);
+  pinState = x3.nextState;
+  assert.equal(pinState.lockoutCount, 2);
+});
+
+test('escapeCsvCell neutralizes OWASP CSV formula injection while preserving normal Arabic quoting', () => {
+  assert.equal(escapeCsvCell('جهاز "خاص"'), '"جهاز ""خاص"""');
+  assert.equal(escapeCsvCell('=CMD|\' /C calc\'!A0'), '"\'=CMD|\' /C calc\'!A0"');
+  assert.equal(escapeCsvCell('+2+2'), '"\'+2+2"');
+  assert.equal(escapeCsvCell('-1+1'), '"\'-1+1"');
+  assert.equal(escapeCsvCell('@SUM(A1:A2)'), '"\'@SUM(A1:A2)"');
+});
+
+test('SIEM SHA-256 hash chain seals logs and pinpoints single-character tampering', async () => {
+  const rawLogs = [
+    {
+      id: 'log-3',
+      timestamp: '2026-12-31T12:03:00.000Z',
+      severity: 'critical' as const,
+      category: 'auth' as const,
+      title: 'قفل أمني',
+      details: 'محاولات متكررة',
+    },
+    {
+      id: 'log-2',
+      timestamp: '2026-12-31T12:02:00.000Z',
+      severity: 'warning' as const,
+      category: 'firewall' as const,
+      title: 'رصد فحص منافذ',
+      details: 'تم صدّ مسح على المنفذ 8080',
+    },
+    {
+      id: 'log-1',
+      timestamp: '2026-12-31T12:01:00.000Z',
+      severity: 'info' as const,
+      category: 'system' as const,
+      title: 'بدء التشغيل',
+      details: 'تهيئة النظام',
+    },
+  ];
+
+  const sealed = await sealSecurityLogs(rawLogs);
+  const validRes = await verifyLogChain(sealed);
+  assert.equal(validRes.valid, true);
+  assert.equal(validRes.checkedCount, 3);
+  assert.equal(validRes.tamperedId, null);
+
+  // Tamper 1 single character in the middle entry
+  const tampered = sealed.map((entry, i) =>
+    i === 1 ? { ...entry, details: entry.details.replace('8080', '8081') } : entry
+  );
+  const tamperedRes = await verifyLogChain(tampered);
+  assert.equal(tamperedRes.valid, false);
+  assert.equal(tamperedRes.tamperedIndex, 1);
+  assert.equal(tamperedRes.tamperedId, 'log-2');
+});
+
+test('analyzeUrlThreat catches phishing, Punycode homographs, @ deception, javascript:, and typosquatting', () => {
+  const safe = analyzeUrlThreat('https://www.absher.sa');
+  assert.equal(safe.level, 'safe');
+  assert.equal(safe.score, 0);
+
+  const punycode = analyzeUrlThreat('https://xn--80ak6aa92e.com/login');
+  assert.ok(punycode.score >= 45);
+  assert.equal(punycode.level, 'suspicious');
+
+  const atTrap = analyzeUrlThreat('https://absher.sa@evil-login.xyz/auth');
+  assert.equal(atTrap.level, 'dangerous');
+  assert.ok(atTrap.score >= 80);
+
+  const xss = analyzeUrlThreat('javascript:alert(1)');
+  assert.equal(xss.level, 'dangerous');
+  assert.equal(xss.score, 95);
+
+  const brand = analyzeUrlThreat('http://nafath-verify-login.top/update');
+  assert.equal(brand.level, 'dangerous');
+  assert.ok(brand.indicators.some((i) => i.title.includes('nafath')));
+});
+
+test('password entropy analyzer and HIBP k-Anonymity range parser work accurately', () => {
+  const weak = analyzePasswordSecurity('123456');
+  assert.equal(weak.level, 'critical');
+  assert.ok(weak.effectiveBits < 30);
+
+  const strong = analyzePasswordSecurity('K9#vQ2!mZ8@rL5$xP7&w');
+  assert.equal(strong.level, 'fortress');
+  assert.ok(strong.effectiveBits >= 85);
+
+  const sampleHibp = [
+    '0018A45C4D1DEF81644B54AB7F969B88D65:1',
+    '1E4C9B93F3F0682250B6CF8331B7EE68FD8:3861493',
+    '003D68EB55068C33ACE09247EE4C639306B:3',
+  ].join('\r\n');
+  assert.equal(
+    parseHibpRangeResponse(sampleHibp, '1E4C9B93F3F0682250B6CF8331B7EE68FD8'),
+    3861493
+  );
+  assert.equal(
+    parseHibpRangeResponse(sampleHibp, 'FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF'),
+    0
+  );
 });

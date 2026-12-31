@@ -5,7 +5,8 @@ export const UTF8_BOM = '\uFEFF';
 
 export function escapeCsvCell(value: string | number | boolean | null | undefined): string {
   const str = String(value ?? '');
-  const escaped = str.replace(/"/g, '""');
+  const sanitized = /^[=+\-@\t\r]/.test(str) ? `'${str}` : str;
+  const escaped = sanitized.replace(/"/g, '""');
   return `"${escaped}"`;
 }
 

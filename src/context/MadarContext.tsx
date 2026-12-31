@@ -1,7 +1,20 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { INITIAL_STATE, SIMULATED_INTRUDER_POOL } from '../data/seedData.ts';
 import { playSecuritySound, playSuccessChime } from '../lib/audio.ts';
-import { isLockedOut, verifyPinAttempt } from '../lib/pinGuard.ts';
+import {
+  hashPinWithSalt,
+  isLockedOut,
+  normalizeDigits,
+  verifyPinAttemptAsync,
+  type PinVerifyResult,
+} from '../lib/pinGuard.ts';
+import {
+  GENESIS_HASH,
+  computeLogEntryHash,
+  sealSecurityLogs,
+  verifyLogChain,
+  type SiemVerificationResult,
+} from '../lib/siemChain.ts';
 import { OPPO_CPE_T2_PROFILE } from '../lib/routerControl.ts';
 import {
   buildCyberFortressState,
@@ -66,9 +79,13 @@ interface MadarContextValue {
   // PIN Guard
   pinRequest: PendingPinRequest | null;
   cancelPinRequest: () => void;
-  submitPin: (pin: string) => ReturnType<typeof verifyPinAttempt>;
+  submitPin: (pin: string) => Promise<PinVerifyResult>;
   requestProtectedAction: (reason: string, action: () => void) => void;
-  updatePinSettings: (enabled: boolean, newPin?: string) => void;
+  updatePinSettings: (enabled: boolean, newPin?: string) => Promise<void>;
+
+  // SIEM Chain
+  verifySiemChain: () => Promise<SiemVerificationResult>;
+  simulateLogTamperTest: () => Promise<SiemVerificationResult>;
 
   // Network actions
   updateRouterProfile: (patch: Partial<RouterProfile>) => void;
@@ -223,6 +240,61 @@ export const MadarProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   const isRestartingRef = useRef(isRestartingNetwork);
   isRestartingRef.current = isRestartingNetwork;
   const restartTimerRef = useRef<number | null>(null);
+  const logChainQueueRef = useRef<Promise<void>>(Promise.resolve());
+
+  // Migrate legacy plaintext PIN to salted SHA-256 and wipe plaintext from localStorage
+  useEffect(() => {
+    const { pin, pinHash, pinSalt } = stateRef.current.pinGuard;
+    if (pin && (!pinHash || !pinSalt)) {
+      const normalized = normalizeDigits(pin).trim();
+      const isDefault = normalized === '1234';
+      hashPinWithSalt(normalized)
+        .then(({ hash, salt }) => {
+          setState((prev) => ({
+            ...prev,
+            pinGuard: {
+              ...prev.pinGuard,
+              pin: undefined,
+              pinHash: hash,
+              pinSalt: salt,
+              isDefaultPin: prev.pinGuard.isDefaultPin ?? isDefault,
+            },
+          }));
+        })
+        .catch(() => {
+          // ignore if Web Crypto unavailable
+        });
+    } else if (pin && pinHash && pinSalt) {
+      setState((prev) => ({
+        ...prev,
+        pinGuard: {
+          ...prev.pinGuard,
+          pin: undefined,
+        },
+      }));
+    }
+  }, []);
+
+  // Seal any unsealed SIEM security logs on mount into a SHA-256 hash chain
+  useEffect(() => {
+    const hasUnsealed = stateRef.current.securityLogs.some(
+      (l) => !l.prevHash || !l.entryHash
+    );
+    if (hasUnsealed) {
+      sealSecurityLogs(stateRef.current.securityLogs)
+        .then((sealed) => {
+          setState((prev) => {
+            if (prev.securityLogs.some((l) => !l.prevHash || !l.entryHash)) {
+              return { ...prev, securityLogs: sealed };
+            }
+            return prev;
+          });
+        })
+        .catch(() => {
+          // ignore if Web Crypto unavailable
+        });
+    }
+  }, []);
 
   useEffect(() => {
     return () => {
@@ -362,9 +434,66 @@ export const MadarProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         ...prev,
         securityLogs: [entry, ...prev.securityLogs].slice(0, 120),
       }));
+
+      // Queue cryptographic SHA-256 chain sealing so concurrent logs stay ordered
+      logChainQueueRef.current = logChainQueueRef.current.then(async () => {
+        try {
+          const snapshot = stateRef.current.securityLogs;
+          const idx = snapshot.findIndex((l) => l.id === entry.id);
+          if (idx === -1) return;
+          const olderEntry = snapshot[idx + 1];
+          const prevHash = olderEntry?.entryHash ?? GENESIS_HASH;
+          const entryHash = await computeLogEntryHash(entry, prevHash);
+          setState((prev) => {
+            const targetIdx = prev.securityLogs.findIndex((l) => l.id === entry.id);
+            if (targetIdx === -1) return prev;
+            // Re-seal full chain from the oldest kept entry if any neighbor is unsealed or missing
+            if (prev.securityLogs.some((l) => l.id !== entry.id && (!l.prevHash || !l.entryHash))) {
+              return prev;
+            }
+            const nextLogs = [...prev.securityLogs];
+            nextLogs[targetIdx] = {
+              ...nextLogs[targetIdx],
+              prevHash,
+              entryHash,
+            };
+            return { ...prev, securityLogs: nextLogs };
+          });
+        } catch {
+          // ignore if Web Crypto unavailable
+        }
+      });
     },
     []
   );
+
+  const verifySiemChain = useCallback(async () => {
+    await logChainQueueRef.current;
+    const currentLogs = stateRef.current.securityLogs;
+    if (currentLogs.some((l) => !l.prevHash || !l.entryHash)) {
+      const sealed = await sealSecurityLogs(currentLogs);
+      setState((prev) => ({ ...prev, securityLogs: sealed }));
+      return verifyLogChain(sealed);
+    }
+    return verifyLogChain(currentLogs);
+  }, []);
+
+  const simulateLogTamperTest = useCallback(async () => {
+    await logChainQueueRef.current;
+    let currentLogs = stateRef.current.securityLogs;
+    if (currentLogs.some((l) => !l.prevHash || !l.entryHash)) {
+      currentLogs = await sealSecurityLogs(currentLogs);
+    }
+    if (currentLogs.length === 0) {
+      return verifyLogChain([]);
+    }
+    // Non-destructive in-memory clone: mutate 1 character in the oldest/middle entry
+    const targetIdx = Math.min(currentLogs.length - 1, Math.floor(currentLogs.length / 2));
+    const tamperedClone = currentLogs.map((entry, idx) =>
+      idx === targetIdx ? { ...entry, title: `${entry.title}!` } : entry
+    );
+    return verifyLogChain(tamperedClone);
+  }, []);
 
   const readiness = useMemo(
     () =>
@@ -411,55 +540,77 @@ export const MadarProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   }, []);
 
   const submitPin = useCallback(
-    (inputPin: string) => {
-      const result = verifyPinAttempt(state.pinGuard, inputPin, Date.now());
+    async (inputPin: string) => {
+      const currentPinGuard = stateRef.current.pinGuard;
+      const result = await verifyPinAttemptAsync(currentPinGuard, inputPin, Date.now());
       setState((prev) => ({ ...prev, pinGuard: result.nextState }));
 
       if (result.success) {
         const action = pinRequest?.onUnlock;
         setPinRequest(null);
-        playSuccessChime(state.security.soundEnabled);
+        playSuccessChime(stateRef.current.security.soundEnabled);
         if (action) action();
       } else if (result.lockoutJustTriggered) {
-        playSecuritySound('critical', state.security.soundEnabled);
+        playSecuritySound('critical', stateRef.current.security.soundEnabled);
         addSecurityLog(
           'critical',
           'auth',
           'تفعيل قفل مكافحة العبث (3 محاولات خاطئة)',
-          `تم قفل التعديلات الحساسة مؤقتاً لمدة 60 ثانية بعد محاولة فاشلة لـ: ${pinRequest?.reason ?? 'إعداد حساس'}.`
+          `تم قفل التعديلات الحساسة مؤقتاً لمدة ${result.lockoutDurationSec} ثانية (حظر تصاعدي) بعد محاولة فاشلة لـ: ${pinRequest?.reason ?? 'إعداد حساس'}.`
         );
-        notify('تم قفل الحماية الأمنية!', 'critical', '3 محاولات PIN خاطئة — الإغلاق لمدة 60 ثانية.');
-      } else if (!isLockedOut(state.pinGuard, Date.now())) {
-        playSecuritySound('warning', state.security.soundEnabled);
+        notify(
+          'تم قفل الحماية الأمنية!',
+          'critical',
+          `3 محاولات PIN خاطئة — الإغلاق لمدة ${result.lockoutDurationSec} ثانية.`
+        );
+      } else if (!isLockedOut(currentPinGuard, Date.now())) {
+        playSecuritySound('warning', stateRef.current.security.soundEnabled);
       }
       return result;
     },
-    [state.pinGuard, state.security.soundEnabled, pinRequest, addSecurityLog, notify]
+    [pinRequest, addSecurityLog, notify]
   );
 
   const updatePinSettings = useCallback(
-    (enabled: boolean, newPin?: string) => {
-      setState((prev) => ({
-        ...prev,
-        pinGuard: {
-          ...prev.pinGuard,
-          enabled,
-          pin: newPin ?? prev.pinGuard.pin,
-          failedAttempts: 0,
-          lockedUntilMs: null,
-        },
-      }));
+    async (enabled: boolean, newPin?: string) => {
+      if (newPin) {
+        const { hash, salt } = await hashPinWithSalt(newPin);
+        setState((prev) => ({
+          ...prev,
+          pinGuard: {
+            ...prev.pinGuard,
+            enabled,
+            pin: undefined,
+            pinHash: hash,
+            pinSalt: salt,
+            isDefaultPin: normalizeDigits(newPin).trim() === '1234',
+            failedAttempts: 0,
+            lockedUntilMs: null,
+            lockoutCount: 0,
+          },
+        }));
+      } else {
+        setState((prev) => ({
+          ...prev,
+          pinGuard: {
+            ...prev.pinGuard,
+            enabled,
+            failedAttempts: 0,
+            lockedUntilMs: null,
+          },
+        }));
+      }
       addSecurityLog(
         'info',
         'auth',
-        newPin ? 'تحديث رمز PIN الأمني' : enabled ? 'تفعيل قفل PIN' : 'تعطيل قفل PIN',
+        newPin ? 'تحديث رمز PIN الأمني (SHA-256 + Salt)' : enabled ? 'تفعيل قفل PIN' : 'تعطيل قفل PIN',
         newPin
-          ? 'تم تعيين رمز PIN جديد لحماية التعديلات الحساسة.'
+          ? 'تم تعيين رمز PIN جديد مشفر بـ SHA-256 + Salt عشوائي وحذف أي نسخة نصية.'
           : enabled
           ? 'تم تفعيل قفل مكافحة العبث برمز PIN.'
           : 'تم تعطيل قفل مكافحة العبث مؤقتاً.'
       );
-      notify(newPin ? 'تم تحديث رمز PIN بنجاح' : enabled ? 'تم تفعيل قفل PIN' : 'تم تعطيل قفل PIN', 'success');
+      notify(newPin ? 'تم تحديث رمز PIN المشفر بنجاح' : enabled ? 'تم تفعيل قفل PIN' : 'تم تعطيل قفل PIN', 'success');
     },
     [addSecurityLog, notify]
   );
@@ -1137,6 +1288,8 @@ export const MadarProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     submitPin,
     requestProtectedAction,
     updatePinSettings,
+    verifySiemChain,
+    simulateLogTamperTest,
     updateRouterProfile,
     applyOppoCpeT2Preset,
     addSecurityLog,

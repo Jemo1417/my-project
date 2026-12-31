@@ -34,16 +34,18 @@ export const PinLockModal: React.FC = () => {
   const locked = isLockedOut(state.pinGuard, Date.now()) || remainingSec > 0;
   const attemptsLeft = MAX_PIN_ATTEMPTS - state.pinGuard.failedAttempts;
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (locked || !pinInput.trim()) return;
-    const res = submitPin(pinInput);
+    const res = await submitPin(pinInput);
     if (res.success) {
       setPinInput('');
       setErrorMsg(null);
     } else if (res.lockedOut) {
       setPinInput('');
-      setErrorMsg('تم قفل الواجهة الأمنية بعد 3 محاولات خاطئة.');
+      setErrorMsg(
+        `تم قفل الواجهة الأمنية بعد 3 محاولات خاطئة (${res.lockoutDurationSec} ثانية).`
+      );
     } else {
       setPinInput('');
       setErrorMsg(`رمز غير صحيح! المحاولات المتبقية: ${res.remainingAttempts}`);
@@ -100,7 +102,7 @@ export const PinLockModal: React.FC = () => {
               سُجّلت المحاولات الخاطئة في السجل الأمني. يرجى الانتظار:
             </p>
             <div className="font-mono-num mt-3 inline-flex items-center rounded-xl bg-rose-500/15 px-4 py-2 text-2xl font-bold text-rose-600 dark:text-rose-400">
-              00:{String(remainingSec).padStart(2, '0')}
+              {String(Math.floor(remainingSec / 60)).padStart(2, '0')}:{String(remainingSec % 60).padStart(2, '0')}
             </div>
           </div>
         ) : (
@@ -126,9 +128,17 @@ export const PinLockModal: React.FC = () => {
                 />
                 <KeyRound className="pointer-events-none absolute top-1/2 left-4 h-4 w-4 -translate-y-1/2 text-slate-400" />
               </div>
-              <div className="mt-2 flex items-center justify-between text-[11px] text-slate-500 dark:text-slate-400">
+              <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500 dark:text-slate-400">
                 <span>المحاولات المتبقية: {attemptsLeft} من {MAX_PIN_ATTEMPTS}</span>
-                <span>الرمز التجريبي: <span className="font-mono-num font-semibold text-sky-600 dark:text-sky-400">{state.pinGuard.pin}</span></span>
+                {state.pinGuard.isDefaultPin ? (
+                  <span className="text-amber-600 dark:text-amber-400">
+                    الرمز الافتراضي قبل التغيير: <strong className="font-mono-num">1234</strong> — يُنصح بتغييره فوراً
+                  </span>
+                ) : (
+                  <span className="font-semibold text-emerald-600 dark:text-emerald-400">
+                    محمي بتشفير SHA-256 + Salt
+                  </span>
+                )}
               </div>
             </div>
 
