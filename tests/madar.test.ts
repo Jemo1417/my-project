@@ -33,6 +33,11 @@ import {
   generateAuditText,
 } from '../src/lib/reportGenerator.ts';
 import { smartSearch } from '../src/lib/search.ts';
+import {
+  OPPO_CPE_T2_PROFILE,
+  buildOppoSettingsSummary,
+  normalizeRouterUrl,
+} from '../src/lib/routerControl.ts';
 import type {
   MadarState,
   NetworkDevice,
@@ -312,6 +317,7 @@ test('report generator produces UTF-8 BOM CSV and Arabic executive TXT report', 
   assert.equal(escapeCsvCell('جهاز "خاص"'), '"جهاز ""خاص"""');
 
   const state: MadarState = {
+    routerProfile: OPPO_CPE_T2_PROFILE,
     wifi: baseWifi,
     security: baseSecurity,
     pinGuard: { pin: '1234', enabled: true, failedAttempts: 0, lockedUntilMs: null },
@@ -347,6 +353,7 @@ test('report generator produces UTF-8 BOM CSV and Arabic executive TXT report', 
 
 test('smartSearch finds devices by IP, MAC, and name plus security controls', () => {
   const state: MadarState = {
+    routerProfile: OPPO_CPE_T2_PROFILE,
     wifi: baseWifi,
     security: baseSecurity,
     pinGuard: { pin: '1234', enabled: true, failedAttempts: 0, lockedUntilMs: null },
@@ -386,4 +393,26 @@ test('smartSearch finds devices by IP, MAC, and name plus security controls', ()
   assert.ok(smartSearch('WPA3', state, controls).some((r) => r.type === 'control'));
   assert.ok(smartSearch('الأطفال', state, controls).some((r) => r.type === 'sleep'));
   assert.ok(smartSearch('PIN', state, controls).some((r) => r.type === 'log'));
+});
+
+test('routerControl normalizes OPPO CPE T2 URLs, strips session hashes, and rejects unsafe schemes', () => {
+  const withHash = normalizeRouterUrl('192.168.0.1/#/15b984991dfa780777ee7337a72d6b6a');
+  assert.equal(withHash.valid, true);
+  assert.equal(withHash.baseUrl, 'http://192.168.0.1');
+  assert.equal(withHash.host, '192.168.0.1');
+  assert.equal(withHash.hadSessionHash, true);
+
+  const domain = normalizeRouterUrl('oppowifi.com');
+  assert.equal(domain.valid, true);
+  assert.equal(domain.baseUrl, 'http://oppowifi.com');
+  assert.equal(domain.hadSessionHash, false);
+
+  const xss = normalizeRouterUrl('javascript:alert(1)');
+  assert.equal(xss.valid, false);
+  assert.equal(xss.baseUrl, 'http://192.168.0.1');
+
+  const summary = buildOppoSettingsSummary(baseWifi, OPPO_CPE_T2_PROFILE);
+  assert.ok(summary.includes('OPPO 5G CPE T2'));
+  assert.ok(summary.includes('http://192.168.0.1'));
+  assert.ok(summary.includes('HomeNet'));
 });

@@ -26,6 +26,7 @@ import {
   XAxis,
   YAxis,
 } from 'recharts';
+import { OppoRouterControlPanel } from '../components/OppoRouterControlPanel.tsx';
 import { useMadar } from '../context/MadarContext.tsx';
 import { CATEGORY_META, HOUR_LABELS } from '../data/seedData.ts';
 
@@ -252,6 +253,12 @@ export const OverviewPage: React.FC = () => {
           </div>
         )}
       </section>
+
+      {/* Real OPPO 5G CPE T2 Direct Control Strip */}
+      <OppoRouterControlPanel
+        variant="compact"
+        onOpenFullGuide={() => setActiveTab('wifi')}
+      />
 
       {/* KPI Grid (6 core summary cards) */}
       <section className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-3 xl:grid-cols-6">

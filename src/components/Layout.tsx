@@ -3,6 +3,7 @@ import {
   AlertTriangle,
   BarChart3,
   CheckCircle2,
+  ExternalLink,
   FileBarChart2,
   Gauge,
   LayoutDashboard,
@@ -21,6 +22,7 @@ import {
   X,
 } from 'lucide-react';
 import { useMadar } from '../context/MadarContext.tsx';
+import { normalizeRouterUrl } from '../lib/routerControl.ts';
 import type { NavTab } from '../types/network.ts';
 
 interface NavItem {
@@ -79,6 +81,7 @@ export const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) =>
   };
 
   const connectedCount = state.devices.filter((d) => d.connected && !d.blocked).length;
+  const routerAccess = normalizeRouterUrl(state.routerProfile.adminIp);
 
   return (
     <div className="min-h-screen overflow-x-hidden bg-[#f3f6fb] text-slate-900 dark:bg-[#070b14] dark:text-slate-100">
@@ -206,16 +209,27 @@ export const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) =>
 
           {/* Bottom Sidebar Info */}
           <div className="mt-4 rounded-2xl border border-sky-500/20 bg-sky-500/5 p-3.5 dark:bg-sky-500/10">
-            <div className="flex items-center gap-2 text-xs font-semibold text-sky-700 dark:text-sky-300">
-              <Radio className="h-3.5 w-3.5" />
-              <span>البوابة الحالية</span>
+            <div className="flex items-center justify-between gap-2 text-xs font-semibold text-sky-700 dark:text-sky-300">
+              <span className="flex items-center gap-1.5">
+                <Radio className="h-3.5 w-3.5" />
+                <span>{state.routerProfile.model}</span>
+              </span>
             </div>
-            <div className="font-mono-num mt-1 text-sm font-bold text-slate-900 dark:text-white">
-              {state.wifi.gatewayIp}
+            <div className="font-mono-num mt-1 text-sm font-bold text-slate-900 dark:text-white" dir="ltr">
+              {routerAccess.host}
             </div>
             <div className="mt-1 truncate text-[11px] text-slate-500 dark:text-slate-400">
               {state.wifi.ssid} • {state.wifi.hiddenSsid ? 'مخفية' : 'ظاهرة'}
             </div>
+            <a
+              href={routerAccess.baseUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="mt-2.5 inline-flex w-full items-center justify-center gap-1.5 rounded-xl bg-sky-500 px-3 py-1.5 text-[11px] font-bold text-white transition hover:bg-sky-600"
+            >
+              <ExternalLink className="h-3 w-3" />
+              <span>فتح لوحة الراوتر الحقيقية</span>
+            </a>
           </div>
         </aside>
 
@@ -254,6 +268,18 @@ export const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) =>
                 >
                   <Search className="h-4 w-4" />
                 </button>
+
+                <a
+                  href={routerAccess.baseUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1.5 rounded-xl bg-sky-500 px-2.5 py-1.5 text-xs font-bold text-white shadow-sm transition hover:bg-sky-600"
+                  title={`فتح لوحة ${state.routerProfile.model} (${routerAccess.host})`}
+                >
+                  <ExternalLink className="h-3.5 w-3.5" />
+                  <span className="hidden sm:inline">لوحة OPPO</span>
+                  <span className="sm:hidden">الراوتر</span>
+                </a>
 
                 <button
                   type="button"

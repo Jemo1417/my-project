@@ -2,12 +2,9 @@ import React, { useMemo, useState } from 'react';
 import {
   AlertCircle,
   Check,
-  ChevronDown,
   Copy,
-  ExternalLink,
   Eye,
   EyeOff,
-  Info,
   KeyRound,
   Lock,
   MoonStar,
@@ -22,6 +19,7 @@ import {
   Wifi,
   WifiOff,
 } from 'lucide-react';
+import { OppoRouterControlPanel } from '../components/OppoRouterControlPanel.tsx';
 import { QrCodeBox } from '../components/QrCodeBox.tsx';
 import { ToggleSwitch } from '../components/ToggleSwitch.tsx';
 import { useMadar } from '../context/MadarContext.tsx';
@@ -64,13 +62,10 @@ export const WifiSettingsPage: React.FC = () => {
   const [showGuestPass, setShowGuestPass] = useState(false);
   const [qrTarget, setQrTarget] = useState<'main' | 'guest'>('main');
   const [copiedPayload, setCopiedPayload] = useState(false);
-  const [guideOpen, setGuideOpen] = useState(true);
 
   const strength = useMemo(() => evaluatePasswordStrength(password), [password]);
   const ipValid = isValidIpv4(gatewayIp);
   const gatewayWillChange = ipValid && gatewayIp.trim() !== state.wifi.gatewayIp;
-  const displayGateway = ipValid ? gatewayIp.trim() : state.wifi.gatewayIp;
-  const routerUrl = `http://${displayGateway}`;
 
   const qrPayload = useMemo(() => {
     if (qrTarget === 'guest') {
@@ -136,28 +131,6 @@ export const WifiSettingsPage: React.FC = () => {
     }
   };
 
-  const handleCopySettingsSummary = async () => {
-    const summary = [
-      'ملخص إعدادات شبكة «مدار» لتطبيقها في الراوتر:',
-      `- بوابة الراوتر (Gateway IP): ${displayGateway}`,
-      `- اسم الشبكة الرئيسية (SSID): ${ssid.trim() || state.wifi.ssid}`,
-      `- كلمة المرور: ${password}`,
-      `- نوع التشفير: ${encryption}`,
-      `- إخفاء اسم الشبكة (Hide SSID): ${hiddenSsid ? 'مفعّل' : 'غير مفعّل'}`,
-      `- شبكة الضيوف: ${
-        guestEnabled
-          ? `${guestSsid || 'Madar-Guest'} | كلمة المرور: ${guestPassword} | حد السرعة: ${guestSpeedLimitMbps} Mbps`
-          : 'معطّلة'
-      }`,
-    ].join('\n');
-    try {
-      await navigator.clipboard.writeText(summary);
-      notify('تم نسخ ملخص الإعدادات — الصقها في صفحة الراوتر', 'success');
-    } catch {
-      notify('تعذّر النسخ', 'warning');
-    }
-  };
-
   const handleCopyQrString = async () => {
     try {
       await navigator.clipboard.writeText(qrPayload);
@@ -195,7 +168,10 @@ export const WifiSettingsPage: React.FC = () => {
         </span>
       </div>
 
-      {/* Instant Broadcast Control Card */}
+      {/* OPPO 5G CPE T2 Real Control Hub */}
+      <OppoRouterControlPanel variant="full" />
+
+      {/* Instant Broadcast Control Card (Local Dashboard) */}
       <div className="surface-card flex flex-wrap items-center justify-between gap-4 p-4 sm:p-5">
         <div className="flex items-center gap-3">
           <div
@@ -266,81 +242,6 @@ export const WifiSettingsPage: React.FC = () => {
         </div>
       </div>
 
-      {/* Router Application Notice */}
-      <div className="space-y-3 rounded-2xl border border-sky-500/30 bg-sky-500/5 p-4 text-xs text-slate-700 dark:bg-sky-500/10 dark:text-slate-200">
-        <div className="flex items-start gap-3">
-          <Info className="mt-0.5 h-4 w-4 shrink-0 text-sky-500" />
-          <p className="leading-relaxed">
-            <strong className="text-slate-900 dark:text-white">تنبيه مهم:</strong>{' '}
-            المتصفح يمنع تطبيقات الويب من التحكم المباشر بالراوتر الحقيقي حمايةً لأمانك، لذلك يحفظ تطبيق «مدار» الإعدادات محلياً على جهازك. بعد تعديل الإعدادات هنا، طبّق نفس القيم داخل لوحة إدارة الراوتر الحقيقي ({' '}
-            <span className="font-mono-num font-semibold" dir="ltr">
-              {displayGateway}
-            </span>{' '}
-            ).
-          </p>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2">
-          <a
-            href={routerUrl}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="inline-flex items-center gap-1.5 rounded-xl bg-sky-500 px-3.5 py-2 text-xs font-bold text-white transition hover:bg-sky-600"
-          >
-            <ExternalLink className="h-3.5 w-3.5" />
-            <span>
-              فتح لوحة الراوتر (
-              <span className="font-mono-num" dir="ltr">
-                {displayGateway}
-              </span>
-              )
-            </span>
-          </a>
-
-          <button
-            type="button"
-            onClick={handleCopySettingsSummary}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-sky-500/30 bg-white px-3.5 py-2 text-xs font-bold text-slate-800 transition hover:bg-sky-50 dark:bg-slate-900/70 dark:text-white dark:hover:bg-slate-800"
-          >
-            <Copy className="h-3.5 w-3.5 text-sky-500" />
-            نسخ ملخص الإعدادات
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setGuideOpen((v) => !v)}
-            className="inline-flex items-center gap-1 rounded-xl px-2.5 py-2 text-xs font-semibold text-sky-700 hover:bg-sky-500/10 dark:text-sky-300"
-          >
-            <span>كيف أطبّق هذه الإعدادات على الراوتر الحقيقي؟</span>
-            <ChevronDown
-              className={`h-3.5 w-3.5 transition-transform ${guideOpen ? 'rotate-180' : ''}`}
-            />
-          </button>
-        </div>
-
-        {guideOpen && (
-          <ol className="list-inside list-decimal space-y-1.5 rounded-xl border border-sky-500/20 bg-white/70 p-3 text-[11px] leading-relaxed text-slate-700 dark:bg-slate-950/40 dark:text-slate-200">
-            <li>اتصل بشبكة الواي فاي الخاصة بالراوتر من جوالك.</li>
-            <li>
-              تأكد من عنوان بوابة الراوتر الحقيقي: على الآيفون افتح{' '}
-              <strong>الإعدادات ← Wi-Fi ← أيقونة (i) بجانب شبكتك ← جهاز التوجيه (Router)</strong>{' '}
-              (غالباً ينتهي بـ <span className="font-mono-num" dir="ltr">.1</span> مثل{' '}
-              <span className="font-mono-num" dir="ltr">192.168.1.1</span> أو{' '}
-              <span className="font-mono-num" dir="ltr">192.168.8.1</span> أو{' '}
-              <span className="font-mono-num" dir="ltr">192.168.88.1</span>، أو راجع الملصق خلف الراوتر).
-            </li>
-            <li>
-              اضغط زر <strong>فتح لوحة الراوتر</strong> أعلاه وسجّل الدخول ببيانات الإدارة الموجودة على الملصق خلف الراوتر.
-            </li>
-            <li>
-              ادخل إعدادات <strong>Wi-Fi / WLAN</strong> وطابق الاسم وكلمة المرور ونوع التشفير ثم اضغط{' '}
-              <strong>حفظ</strong>؛ ولإيقاف أو إعادة تشغيل الراوتر الحقيقي افتح قسم{' '}
-              <strong>النظام (System / Reboot)</strong>.
-            </li>
-          </ol>
-        )}
-      </div>
-
       <form onSubmit={handleSave} className="grid grid-cols-1 gap-5 xl:grid-cols-3">
         {/* Main Settings Column */}
         <div className="space-y-5 xl:col-span-2">
@@ -399,13 +300,23 @@ export const WifiSettingsPage: React.FC = () => {
                       توصية أمنية: تغيير <span className="font-mono-num">192.168.1.1</span>
                     </span>
                   )}
-                  <button
-                    type="button"
-                    onClick={() => setGatewayIp('192.168.88.1')}
-                    className="font-mono-num font-semibold text-sky-600 hover:underline dark:text-sky-400"
-                  >
-                    192.168.88.1
-                  </button>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setGatewayIp('192.168.0.1')}
+                      className="font-mono-num font-semibold text-emerald-600 hover:underline dark:text-emerald-400"
+                    >
+                      192.168.0.1 (OPPO T2)
+                    </button>
+                    <span className="text-slate-300 dark:text-slate-700">|</span>
+                    <button
+                      type="button"
+                      onClick={() => setGatewayIp('192.168.88.1')}
+                      className="font-mono-num font-semibold text-sky-600 hover:underline dark:text-sky-400"
+                    >
+                      192.168.88.1
+                    </button>
+                  </div>
                 </div>
               </div>
             </div>

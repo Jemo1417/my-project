@@ -160,7 +160,14 @@ export interface AttackVectorResult {
   severity: 'high' | 'critical';
 }
 
+export interface RouterProfile {
+  model: string;
+  adminIp: string;
+  adminDomain: string;
+}
+
 export interface MadarState {
+  routerProfile: RouterProfile;
   wifi: WifiConfig;
   security: SecurityConfig;
   pinGuard: PinGuardState;

@@ -4,11 +4,14 @@ import {
   Ban,
   Camera,
   CheckCircle2,
+  Copy,
   Edit3,
+  ExternalLink,
   Gamepad2,
   Laptop,
   MoonStar,
   Plus,
+  Router,
   Search,
   ShieldCheck,
   Smartphone,
@@ -21,6 +24,7 @@ import {
 import { ToggleSwitch } from '../components/ToggleSwitch.tsx';
 import { useMadar } from '../context/MadarContext.tsx';
 import { ARABIC_DAYS, CATEGORY_META } from '../data/seedData.ts';
+import { normalizeRouterUrl } from '../lib/routerControl.ts';
 import type { DeviceCategory, NetworkDevice } from '../types/network.ts';
 
 type FilterType = 'all' | 'connected' | 'blocked' | 'priority';
@@ -53,6 +57,20 @@ export const DevicesPage: React.FC = () => {
   } = useMadar();
 
   const wifiDown = state.wifi.broadcastPaused || isRestartingNetwork;
+  const routerAccess = normalizeRouterUrl(state.routerProfile.adminIp);
+
+  const handleCopyMac = async (mac: string, deviceName: string) => {
+    try {
+      await navigator.clipboard.writeText(mac);
+      notify(
+        `تم نسخ عنوان MAC لـ ${deviceName}`,
+        'success',
+        `الصقه في قائمة حظر MAC داخل لوحة ${state.routerProfile.model} (${routerAccess.host}).`
+      );
+    } catch {
+      notify('تعذّر نسخ عنوان MAC', 'warning');
+    }
+  };
 
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState<FilterType>('all');
@@ -133,6 +151,27 @@ export const DevicesPage: React.FC = () => {
           <Plus className="h-4 w-4" />
           إضافة جهاز جديد
         </button>
+      </div>
+
+      {/* OPPO Real Device Block Helper Banner */}
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-sky-500/30 bg-sky-500/5 px-4 py-3 text-xs dark:bg-sky-500/10">
+        <div className="flex items-center gap-2.5 text-slate-700 dark:text-slate-200">
+          <Router className="h-4 w-4 shrink-0 text-sky-500" />
+          <span>
+            لحظر أي جهاز فعلياً على راوتر <strong>{state.routerProfile.model}</strong>، انسخ عنوان MAC الخاص به أو افتح قسم الأجهزة داخل لوحة الراوتر مباشرة.
+          </span>
+        </div>
+        <a
+          href={routerAccess.baseUrl}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="inline-flex items-center gap-1.5 rounded-xl bg-sky-500 px-3 py-1.5 text-xs font-bold text-white transition hover:bg-sky-600"
+        >
+          <ExternalLink className="h-3.5 w-3.5" />
+          <span>
+            فتح لوحة OPPO (<span className="font-mono-num" dir="ltr">{routerAccess.host}</span>)
+          </span>
+        </a>
       </div>
 
       {/* Filter & Search Bar */}
@@ -321,6 +360,16 @@ export const DevicesPage: React.FC = () => {
                         <Ban className="h-3.5 w-3.5" /> حظر
                       </>
                     )}
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => handleCopyMac(device.mac, device.name)}
+                    className="inline-flex items-center gap-1 rounded-xl border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300 dark:hover:bg-slate-700"
+                    title="نسخ عنوان MAC للصقه في راوتر OPPO"
+                  >
+                    <Copy className="h-3 w-3 text-sky-500" />
+                    MAC
                   </button>
 
                   <button

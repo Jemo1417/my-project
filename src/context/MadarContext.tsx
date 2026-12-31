@@ -2,6 +2,7 @@ import React, { createContext, useCallback, useContext, useEffect, useMemo, useR
 import { INITIAL_STATE, SIMULATED_INTRUDER_POOL } from '../data/seedData.ts';
 import { playSecuritySound, playSuccessChime } from '../lib/audio.ts';
 import { isLockedOut, verifyPinAttempt } from '../lib/pinGuard.ts';
+import { OPPO_CPE_T2_PROFILE } from '../lib/routerControl.ts';
 import {
   buildCyberFortressState,
   calculateSecurityReadiness,
@@ -16,6 +17,7 @@ import type {
   MadarState,
   NavTab,
   NetworkDevice,
+  RouterProfile,
   SecurityConfig,
   SecurityEvent,
   SleepRule,
@@ -69,6 +71,8 @@ interface MadarContextValue {
   updatePinSettings: (enabled: boolean, newPin?: string) => void;
 
   // Network actions
+  updateRouterProfile: (patch: Partial<RouterProfile>) => void;
+  applyOppoCpeT2Preset: () => void;
   addSecurityLog: (
     severity: LogSeverity,
     category: SecurityEvent['category'],
@@ -139,6 +143,10 @@ function loadInitialState(): MadarState {
     return {
       ...INITIAL_STATE,
       ...parsed,
+      routerProfile: {
+        ...INITIAL_STATE.routerProfile,
+        ...(parsed.routerProfile ?? {}),
+      },
       wifi: { ...INITIAL_STATE.wifi, ...(parsed.wifi ?? {}) },
       security: { ...INITIAL_STATE.security, ...(parsed.security ?? {}) },
       pinGuard: { ...INITIAL_STATE.pinGuard, ...(parsed.pinGuard ?? {}) },
@@ -456,6 +464,44 @@ export const MadarProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     [addSecurityLog, notify]
   );
 
+  const updateRouterProfile = useCallback(
+    (patch: Partial<RouterProfile>) => {
+      setState((prev) => ({
+        ...prev,
+        routerProfile: {
+          ...prev.routerProfile,
+          ...patch,
+        },
+      }));
+      notify('تم تحديث بيانات راوتر الإدارة', 'success');
+    },
+    [notify]
+  );
+
+  const applyOppoCpeT2Preset = useCallback(() => {
+    setState((prev) => ({
+      ...prev,
+      routerProfile: { ...OPPO_CPE_T2_PROFILE },
+      wifi: {
+        ...prev.wifi,
+        gatewayIp: OPPO_CPE_T2_PROFILE.adminIp,
+      },
+      devices: renumberDeviceIps(prev.devices, OPPO_CPE_T2_PROFILE.adminIp),
+    }));
+    addSecurityLog(
+      'info',
+      'system',
+      'ضبط ملف راوتر OPPO 5G CPE T2',
+      'تم ضبط بوابة الإدارة على 192.168.0.1 والنطاق الرسمي oppowifi.com مع إعادة ترقيم IP للأجهزة.'
+    );
+    playSuccessChime(state.security.soundEnabled);
+    notify(
+      'تم ضبط ملف راوتر OPPO 5G CPE T2',
+      'success',
+      'البوابة الآن 192.168.0.1 — اضغط «فتح لوحة OPPO» للتحكم المباشر.'
+    );
+  }, [state.security.soundEnabled, addSecurityLog, notify]);
+
   const toggleWifiBroadcast = useCallback(() => {
     if (isRestartingRef.current) return;
     const current = stateRef.current;
@@ -495,9 +541,11 @@ export const MadarProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     );
     playSecuritySound(nextPaused ? 'warning' : 'info', current.security.soundEnabled);
     notify(
-      nextPaused ? 'تم إيقاف بث الواي فاي مؤقتاً' : 'تم تشغيل بث الواي فاي بنجاح',
+      nextPaused ? 'تم إيقاف بث الواي فاي في لوحة مدار' : 'تم تشغيل بث الواي فاي في لوحة مدار',
       nextPaused ? 'warning' : 'success',
-      shouldOverrideSleep ? 'تم تفعيل تجاوز مؤقت لساعات النوم لمدة 60 دقيقة.' : undefined
+      shouldOverrideSleep
+        ? 'تجاوز مؤقت لساعات النوم لمدة 60 دقيقة — وللتنفيذ الفعلي على الراوتر افتح 192.168.0.1.'
+        : 'ملاحظة: المتصفح يمنع التحكم المباشر بالراوتر، افتح لوحة OPPO 5G CPE T2 لتطبيق الإجراء فعلياً.'
     );
   }, [addSecurityLog, notify]);
 
@@ -522,9 +570,9 @@ export const MadarProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     );
     playSecuritySound('warning', current.security.soundEnabled);
     notify(
-      'جاري إعادة تشغيل الشبكة...',
+      'تمت محاكاة إعادة تشغيل الشبكة في مدار',
       'info',
-      'سيعود البث خلال ثوانٍ وتُصفّر مدة التشغيل.'
+      'لإعادة تشغيل راوتر OPPO 5G CPE T2 فعلياً افتح 192.168.0.1 ← النظام ← إعادة التشغيل.'
     );
 
     if (restartTimerRef.current !== null) {
@@ -1089,6 +1137,8 @@ export const MadarProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     submitPin,
     requestProtectedAction,
     updatePinSettings,
+    updateRouterProfile,
+    applyOppoCpeT2Preset,
     addSecurityLog,
     toggleWifiBroadcast,
     restartNetwork,
